@@ -60,12 +60,16 @@ class FakeGateway:
         self.max_connected = max(self.max_connected, self.connected)
         try:
             buffer = b""
+            pinged = False
             while data := await reader.read(1024):
                 buffer += data
                 while True:
                     frame, buffer = protocol.split_frame(buffer)
                     if frame is None:
                         break
+                    pinged |= frame[4:6] == protocol.CMD_PING
+                    if frame[4:6] == protocol.CMD_KEY and not pinged:
+                        return  # openHAB: a ping must come first
                     if reply := self._handle(frame):
                         await self._send(writer, reply)
         except ConnectionError:

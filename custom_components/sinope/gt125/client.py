@@ -97,12 +97,16 @@ class _Connection:
                 await self._writer.wait_closed()
 
 
-async def _exchange(host: str, port: int, frame: bytes, timeout: float) -> bytes:
+async def _exchange(host: str, port: int, timeout: float, *frames: bytes) -> bytes:
+    """Send frames one by one in a connection; return the last answer."""
     connection = await _Connection.open(host, port, CONNECT_TIMEOUT)
     try:
-        await connection.send(frame)
+        answer = b""
         async with asyncio.timeout(timeout):
-            return await connection.receive()
+            for frame in frames:
+                await connection.send(frame)
+                answer = await connection.receive()
+        return answer
     except TimeoutError as err:
         raise GatewayUnreachable(f"No answer from {host}:{port}") from err
     finally:
@@ -114,7 +118,7 @@ async def ping(
 ) -> bool:
     """Return True if a GT125 answers at this address. Needs no login."""
     try:
-        answer = await _exchange(host, port, protocol.ping_request(), timeout)
+        answer = await _exchange(host, port, timeout, protocol.ping_request())
     except GatewayUnreachable:
         return False
     return answer == protocol.PING_ANSWER
@@ -131,14 +135,20 @@ async def request_api_key(
 
     It is not documented whether the gateway holds the request until the push
     or refuses it at once, so wait for an answer and ask again if refused.
+    The openHAB binding reports that a ping must come first in the connection.
     """
     request = protocol.key_request(gateway_id)
     try:
         async with asyncio.timeout(timeout):
             while True:
-                answer = await _exchange(host, port, request, timeout)
-                if key := protocol.parse_key_answer(answer):
-                    return key
+                try:
+                    answer = await _exchange(
+                        host, port, timeout, protocol.ping_request(), request
+                    )
+                    if key := protocol.parse_key_answer(answer):
+                        return key
+                except GatewayUnreachable as err:
+                    _LOGGER.debug("Pairing attempt failed: %s", err)
                 await asyncio.sleep(retry_delay)
     except TimeoutError as err:
         raise PairingRefused("Push the WEB button and check the gateway ID") from err
