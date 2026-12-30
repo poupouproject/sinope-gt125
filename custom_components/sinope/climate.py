@@ -13,7 +13,7 @@ from homeassistant.components.climate import (
     HVACMode,
 )
 from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import TYPE_THERMOSTAT
@@ -71,6 +71,22 @@ class SinopeThermostat(SinopeEntity, ClimateEntity):
         | ClimateEntityFeature.TURN_OFF
         | ClimateEntityFeature.TURN_ON
     )
+
+    _mode_before_away: int | None = None
+
+    async def async_added_to_hass(self) -> None:
+        """Note the mode, then follow it."""
+        await super().async_added_to_hass()
+        self._note_mode()
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        self._note_mode()
+        super()._handle_coordinator_update()
+
+    def _note_mode(self) -> None:
+        if self._mode not in (None, MODE_AWAY):
+            self._mode_before_away = self._mode
 
     @property
     def _mode(self) -> int | None:
@@ -185,6 +201,11 @@ class SinopeThermostat(SinopeEntity, ClimateEntity):
             if self._mode not in BYPASSABLE_MODES:
                 return  # As in version 1: there is no schedule to suspend.
             writes[Register.MODE] = self._mode | BYPASS_FLAG
-        elif preset_mode == PRESET_NONE and self._bypassed and self._mode is not None:
-            writes[Register.MODE] = self._mode
+        elif preset_mode == PRESET_NONE:
+            # Version 1 also wrote the mode after AWAY. Unknown if Home Assistant
+            # started during the absence: leave the choice to the thermostat.
+            if self._mode == MODE_AWAY and self._mode_before_away is not None:
+                writes[Register.MODE] = self._mode_before_away
+            elif self._bypassed and self._mode is not None:
+                writes[Register.MODE] = self._mode
         await self.coordinator.async_command(self._device_id, writes, send_time=True)

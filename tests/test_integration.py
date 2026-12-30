@@ -279,6 +279,28 @@ async def test_thermostat(hass, gateway, entry):
     assert gateway.registers[OFFICE, Register.AWAY.raw] == b"\x02"
 
 
+@pytest.mark.parametrize("mode", [b"\x03", b"\x02", b"\x00"])
+async def test_leaving_the_away_preset(hass, gateway, entry, mode):
+    """Go back to the mode before the absence."""
+    register = OFFICE, Register.MODE.raw
+    gateway.registers[register] = mode
+    await poll(hass, entry, 1)
+    gateway.registers[register] = b"\x05"
+    await poll(hass, entry, 1)
+    assert hass.states.get(OFFICE_ENTITY).attributes["preset_mode"] == "away"
+    gateway.requests.clear()
+    await hass.services.async_call(
+        "climate",
+        "set_preset_mode",
+        {"entity_id": OFFICE_ENTITY, "preset_mode": "none"},
+        blocking=True,
+    )
+    assert gateway.registers[register] == mode
+    written = [r[2] for r in gateway.requests if r[0] == protocol.CMD_WRITE]
+    assert written == [Register.TIME.raw, Register.AWAY.raw, Register.MODE.raw]
+    assert hass.states.get(OFFICE_ENTITY).attributes["preset_mode"] == "none"
+
+
 async def test_bypassed_schedule_is_still_auto(hass, gateway, entry):
     """Mode 131 is the automatic mode with a temporary setpoint."""
     gateway.registers[OFFICE, Register.MODE.raw] = b"\x83"
