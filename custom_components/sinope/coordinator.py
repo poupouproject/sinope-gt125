@@ -117,6 +117,7 @@ class SinopeCoordinator(DataUpdateCoordinator[dict[str, DeviceState]]):
         self.client = client
         self.gateway_device_id = gateway_device_id
         self.data = {}
+        self.importing = False  # Several devices are being added at once.
         self.read_times: deque[float] = deque(maxlen=200)
         self._silent_since: dict[str, float] = {}
         # Polls missed in a row, by a device and by one of its state registers.

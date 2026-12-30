@@ -97,6 +97,50 @@
         "restore_failed": "The settings could not be copied. Try again, or clear the copy option.",
         "restore_incomplete": "These settings were not copied: {not_copied}. The others were. Try again, or clear the copy option to finish without them."
       }
+    },
+    "neviweb": {
+      "entry_type": "Neviweb import",
+      "initiate_flow": {
+        "user": "Import from Neviweb"
+      },
+      "step": {
+        "user": {
+          "title": "Import from Neviweb",
+          "description": "Adds the devices of this GT125 at once, with their name and load, without pushing their buttons. The account is used only for the import: it is not saved.",
+          "data": {
+            "email": "Email",
+            "password": "Password"
+          },
+          "data_description": {
+            "email": "The one of your Neviweb account.",
+            "password": "Sent only to neviweb.com."
+          }
+        },
+        "devices": {
+          "title": "Devices found",
+          "description": "Uncheck those you do not want to add.",
+          "data": {
+            "devices": "Devices"
+          },
+          "data_description": {
+            "devices": "The devices already added are completed and are not shown here."
+          }
+        }
+      },
+      "progress": {
+        "read": "Reading the devices from Neviweb. It can take a few minutes."
+      },
+      "error": {
+        "invalid_auth": "Neviweb refuses this email or password.",
+        "too_many_sessions": "Too many Neviweb sessions are open. Log out from your other devices, wait a few minutes and try again.",
+        "neviweb_failed": "Neviweb does not answer as expected. Try again later; the log has the details.",
+        "no_devices": "No device of this GT125 was found in this account."
+      },
+      "abort": {
+        "entry_not_loaded": "The GT125 is not connected.",
+        "imported": "Devices added: {added}. Already there and completed: {completed}.",
+        "imported_partly": "Devices added: {added}. Already there and completed: {completed}.\n\nThese devices did not answer in Neviweb: {silent}. Import again later, before you remove `neviweb:` from `configuration.yaml`."
+      }
     }
   },
   "selector": {
@@ -221,6 +265,24 @@
     "yaml_import_failed": {
       "title": "Version 1 configuration not imported",
       "description": "The `sinope:` block of `configuration.yaml` could not be read: {error}.\n\nCorrect it and restart Home Assistant. Your version 1 files were not changed."
+    },
+    "neviweb_still_configured": {
+      "title": "Take over the Neviweb entities: first step",
+      "description": "These entities can move to this integration and keep their ID and history:\n\n{entities}\n\n**Before you continue, check what you use.** Not available here: the `neviweb.*` actions, the `eco` preset, the schedule, the floor temperature and limits, and the hourly and daily energy. If you need them, keep both integrations and ignore this notice.\n\nOtherwise, remove the `neviweb:` block from `configuration.yaml` and restart Home Assistant. Do not delete these entities: a repair will then offer to take them over."
+    },
+    "neviweb_takeover": {
+      "title": "Take over the Neviweb entities",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Take over these entities?",
+            "description": "These entities keep their ID and history, and will be controlled by the GT125:\n\n{entities}\n\nThey replace the main entities that this integration created for the same devices. Those are deleted: what already uses them will have to be fixed, and their own history will not follow.\n\nMake a backup first: this can't be undone. To keep your current entities, close this window and ignore the notice."
+          }
+        },
+        "abort": {
+          "failed": "The GT125 could not be stopped to make the change. Restart Home Assistant and try again."
+        }
+      }
     }
   }
 }
