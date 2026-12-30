@@ -1,0 +1,220 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connecter le GT125",
+        "description": "L'adresse est déjà remplie si le GT125 a été trouvé sur le réseau. Après avoir validé, tu auras 60 secondes pour appuyer sur le bouton WEB du GT125.",
+        "data": {
+          "host": "Adresse IP",
+          "gateway_id": "ID du GT125"
+        },
+        "data_description": {
+          "host": "L'adresse du GT125 sur le réseau local.",
+          "gateway_id": "Les 16 caractères inscrits au dos de l'appareil."
+        }
+      },
+      "pair_failed": {
+        "title": "Aucune clé reçue",
+        "description": "Valide, puis appuie sur le bouton WEB du GT125 dans les 60 secondes."
+      },
+      "reauth_confirm": {
+        "title": "Reconnecter le GT125",
+        "description": "Le GT125 refuse la clé enregistrée. Valide, puis appuie sur le bouton WEB dans les 60 secondes."
+      },
+      "reconfigure": {
+        "title": "Changer l'adresse",
+        "data": {
+          "host": "Adresse IP"
+        },
+        "data_description": {
+          "host": "La nouvelle adresse du GT125."
+        }
+      }
+    },
+    "progress": {
+      "pair": "Appuie maintenant sur le bouton WEB du GT125."
+    },
+    "error": {
+      "pairing_failed": "Aucune clé reçue. Vérifie l'ID au dos du GT125, valide, puis appuie sur le bouton WEB.",
+      "cannot_connect": "Aucun GT125 ne répond à cette adresse.",
+      "invalid_gateway_id": "L'ID doit avoir 16 caractères, de 0 à 9 et de A à F."
+    },
+    "abort": {
+      "already_configured": "Ce GT125 est déjà configuré.",
+      "reauth_successful": "Le GT125 est reconnecté.",
+      "reconfigure_successful": "L'adresse est changée."
+    }
+  },
+  "config_subentries": {
+    "device": {
+      "entry_type": "Appareil",
+      "initiate_flow": {
+        "user": "Ajouter un appareil",
+        "reconfigure": "Remplacer l'appareil"
+      },
+      "step": {
+        "wait_failed": {
+          "title": "Aucun appareil détecté",
+          "description": "Valide pour réessayer, puis appuie sur les deux boutons de l'appareil en même temps quand on te le demande."
+        },
+        "details": {
+          "title": "Appareil détecté",
+          "description": "ID : {device_id}",
+          "data": {
+            "name": "Nom",
+            "type": "Type"
+          },
+          "data_description": {
+            "name": "Par exemple, le nom de la pièce.",
+            "type": "Le genre d'appareil Sinopé."
+          }
+        },
+        "reconfigure": {
+          "title": "Remplacer {name}",
+          "description": "Le nouvel appareil prend la place de l'ancien : son nom, ses entités et tes automatisations restent. Après avoir validé, attends qu'on te demande d'appuyer sur les deux boutons du nouvel appareil."
+        },
+        "replace": {
+          "title": "Remplacer {name}",
+          "description": "Nouvel appareil : {device_id}\n\nRéglages sauvegardés : {count}. L'horaire n'en fait pas partie.",
+          "data": {
+            "restore": "Copier les réglages sauvegardés"
+          },
+          "data_description": {
+            "restore": "Pour un thermostat : limites de consigne, consigne d'absence, affichage et verrouillage. Pour les autres appareils : verrouillage et minuterie."
+          }
+        }
+      },
+      "progress": {
+        "connect": "Connexion au GT125. N'appuie sur aucun bouton pour l'instant.",
+        "wait": "Dans les 60 secondes, appuie sur les deux boutons de l'appareil en même temps. Pour un contrôleur de charge, appuie sur le voyant bleu du haut."
+      },
+      "abort": {
+        "already_configured": "Cet appareil est déjà ajouté.",
+        "entry_not_loaded": "Le GT125 n'est pas connecté.",
+        "replaced": "L'appareil est remplacé."
+      },
+      "error": {
+        "restore_failed": "Les réglages n'ont pas pu être copiés. Réessaie, ou décoche la copie.",
+        "restore_incomplete": "Ces réglages n'ont pas été copiés : {not_copied}. Les autres l'ont été. Réessaie, ou décoche la copie pour terminer sans eux."
+      }
+    }
+  },
+  "selector": {
+    "device_type": {
+      "options": {
+        "thermostat": "Thermostat",
+        "light": "Interrupteur",
+        "dimmer": "Gradateur",
+        "load_controller": "Contrôleur de charge"
+      }
+    }
+  },
+  "exceptions": {
+    "command_failed": {
+      "message": "La commande a échoué : {error}"
+    },
+    "min_above_max": {
+      "message": "La consigne minimale doit rester sous la consigne maximale."
+    },
+    "unknown_entity": {
+      "message": "{entity_id} n'est pas un appareil Sinopé que cette action peut modifier, ou son GT125 n'est pas connecté."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Température extérieure",
+        "description": "Elle est envoyée à tous les thermostats aux 30 minutes. Pour la voir sur un thermostat, choisis « Température extérieure » comme deuxième affichage sur sa page.",
+        "data": {
+          "outdoor_entity": "Source"
+        },
+        "data_description": {
+          "outdoor_entity": "Un capteur de température ou un service météo. Laisse vide pour ne rien envoyer."
+        }
+      }
+    }
+  },
+  "entity": {
+    "climate": {
+      "thermostat": {
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "temporary": "Temporaire"
+            }
+          }
+        }
+      }
+    },
+    "number": {
+      "setpoint_min": {
+        "name": "Consigne minimale"
+      },
+      "setpoint_max": {
+        "name": "Consigne maximale"
+      },
+      "setpoint_away": {
+        "name": "Consigne d'absence"
+      },
+      "timer": {
+        "name": "Minuterie"
+      }
+    },
+    "select": {
+      "backlight": {
+        "name": "Rétroéclairage",
+        "state": {
+          "on_demand": "Sur demande",
+          "always_on": "Toujours allumé"
+        }
+      },
+      "second_display": {
+        "name": "Deuxième affichage",
+        "state": {
+          "setpoint": "Consigne",
+          "outdoor": "Température extérieure"
+        }
+      },
+      "temperature_format": {
+        "name": "Unité affichée",
+        "state": {
+          "celsius": "°C",
+          "fahrenheit": "°F"
+        }
+      },
+      "time_format": {
+        "name": "Format de l'heure",
+        "state": {
+          "h24": "24 heures",
+          "h12": "12 heures"
+        }
+      }
+    },
+    "sensor": {
+      "heat_level": {
+        "name": "Intensité du chauffage"
+      },
+      "connected_load": {
+        "name": "Puissance raccordée"
+      }
+    },
+    "switch": {
+      "keypad_lock": {
+        "name": "Verrouillage du clavier"
+      },
+      "early_start": {
+        "name": "Préchauffage anticipé"
+      }
+    }
+  },
+  "issues": {
+    "yaml_imported": {
+      "title": "Configuration de la version 1 importée",
+      "description": "Ton GT125 et ses appareils sont passés de `configuration.yaml` à l'interface. Les entités gardent leur ID, leur historique et leurs automatisations.\n\nVérifie tes appareils, puis retire le bloc `sinope:` de `configuration.yaml` et redémarre Home Assistant."
+    },
+    "yaml_import_failed": {
+      "title": "Configuration de la version 1 non importée",
+      "description": "Le bloc `sinope:` de `configuration.yaml` n'a pas pu être lu : {error}.\n\nCorrige-le et redémarre Home Assistant. Tes fichiers de la version 1 n'ont pas été modifiés."
+    }
+  }
+}

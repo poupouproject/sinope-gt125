@@ -1,13 +1,14 @@
 {
   "domain": "sinope",
-  "name": "Sinope GT125",
-  "codeowners": [
-    "@claudegel"
-  ],
-  "documentation": "https://github.com/claudegel/sinope-gt125",
+  "name": "Sinopé GT125",
+  "codeowners": ["@claudegel"],
+  "config_flow": true,
+  "dependencies": ["network"],
+  "documentation": "https://github.com/poupouproject/sinope-gt125",
   "integration_type": "hub",
   "iot_class": "local_polling",
-  "issue_tracker": "https://github.com/claudegel/sinope-gt125/issues",
-  "requirements": ["crc8==0.2.1"],
-  "version": "1.8.4"
+  "issue_tracker": "https://github.com/poupouproject/sinope-gt125/issues",
+  "loggers": ["custom_components.sinope"],
+  "requirements": [],
+  "version": "2.0.0b2"
 }

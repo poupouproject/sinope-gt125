@@ -1,0 +1,220 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect the GT125",
+        "description": "The address is already filled in if the GT125 was found on the network. After you submit, you have 60 seconds to push the WEB button on the GT125.",
+        "data": {
+          "host": "IP address",
+          "gateway_id": "GT125 ID"
+        },
+        "data_description": {
+          "host": "The address of the GT125 on the local network.",
+          "gateway_id": "The 16 characters written on the back of the unit."
+        }
+      },
+      "pair_failed": {
+        "title": "No key received",
+        "description": "Submit, then push the WEB button of the GT125 within 60 seconds."
+      },
+      "reauth_confirm": {
+        "title": "Reconnect the GT125",
+        "description": "The GT125 refuses the saved key. Submit, then push the WEB button within 60 seconds."
+      },
+      "reconfigure": {
+        "title": "Change the address",
+        "data": {
+          "host": "IP address"
+        },
+        "data_description": {
+          "host": "The new address of the GT125."
+        }
+      }
+    },
+    "progress": {
+      "pair": "Push the WEB button on the GT125 now."
+    },
+    "error": {
+      "pairing_failed": "No key received. Check the ID on the back of the GT125, submit, then push the WEB button.",
+      "cannot_connect": "No GT125 answers at this address.",
+      "invalid_gateway_id": "The ID must have 16 characters, 0 to 9 and A to F."
+    },
+    "abort": {
+      "already_configured": "This GT125 is already configured.",
+      "reauth_successful": "The GT125 is connected again.",
+      "reconfigure_successful": "The address was changed."
+    }
+  },
+  "config_subentries": {
+    "device": {
+      "entry_type": "Device",
+      "initiate_flow": {
+        "user": "Add device",
+        "reconfigure": "Replace device"
+      },
+      "step": {
+        "wait_failed": {
+          "title": "No device detected",
+          "description": "Submit to try again, then push both buttons of the device at the same time when you are asked to."
+        },
+        "details": {
+          "title": "Device detected",
+          "description": "ID: {device_id}",
+          "data": {
+            "name": "Name",
+            "type": "Type"
+          },
+          "data_description": {
+            "name": "For example, the name of the room.",
+            "type": "The kind of Sinopé device."
+          }
+        },
+        "reconfigure": {
+          "title": "Replace {name}",
+          "description": "The new device takes the place of the old one: its name, its entities and your automations stay. After you submit, wait until you are asked to push both buttons of the new device."
+        },
+        "replace": {
+          "title": "Replace {name}",
+          "description": "New device: {device_id}\n\nSaved settings: {count}. The schedule is not one of them.",
+          "data": {
+            "restore": "Copy the saved settings"
+          },
+          "data_description": {
+            "restore": "For a thermostat: setpoint limits, away setpoint, display and lock. For the other devices: lock and timer."
+          }
+        }
+      },
+      "progress": {
+        "connect": "Connecting to the GT125. Do not push any button yet.",
+        "wait": "Within 60 seconds, push both buttons of the device at the same time. For a load controller, push the top blue light."
+      },
+      "abort": {
+        "already_configured": "This device is already added.",
+        "entry_not_loaded": "The GT125 is not connected.",
+        "replaced": "The device was replaced."
+      },
+      "error": {
+        "restore_failed": "The settings could not be copied. Try again, or clear the copy option.",
+        "restore_incomplete": "These settings were not copied: {not_copied}. The others were. Try again, or clear the copy option to finish without them."
+      }
+    }
+  },
+  "selector": {
+    "device_type": {
+      "options": {
+        "thermostat": "Thermostat",
+        "light": "Light switch",
+        "dimmer": "Dimmer",
+        "load_controller": "Load controller"
+      }
+    }
+  },
+  "exceptions": {
+    "command_failed": {
+      "message": "The command failed: {error}"
+    },
+    "min_above_max": {
+      "message": "The minimum setpoint must stay below the maximum setpoint."
+    },
+    "unknown_entity": {
+      "message": "{entity_id} is not a Sinopé device that this action can change, or its GT125 is not connected."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Outdoor temperature",
+        "description": "It is sent to every thermostat each 30 minutes. To see it on a thermostat, choose \"Outdoor temperature\" as its second display on its page.",
+        "data": {
+          "outdoor_entity": "Source"
+        },
+        "data_description": {
+          "outdoor_entity": "A temperature sensor or a weather service. Leave empty to send nothing."
+        }
+      }
+    }
+  },
+  "entity": {
+    "climate": {
+      "thermostat": {
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "temporary": "Temporary"
+            }
+          }
+        }
+      }
+    },
+    "number": {
+      "setpoint_min": {
+        "name": "Minimum setpoint"
+      },
+      "setpoint_max": {
+        "name": "Maximum setpoint"
+      },
+      "setpoint_away": {
+        "name": "Away setpoint"
+      },
+      "timer": {
+        "name": "Timer"
+      }
+    },
+    "select": {
+      "backlight": {
+        "name": "Backlight",
+        "state": {
+          "on_demand": "On demand",
+          "always_on": "Always on"
+        }
+      },
+      "second_display": {
+        "name": "Second display",
+        "state": {
+          "setpoint": "Setpoint",
+          "outdoor": "Outdoor temperature"
+        }
+      },
+      "temperature_format": {
+        "name": "Displayed unit",
+        "state": {
+          "celsius": "°C",
+          "fahrenheit": "°F"
+        }
+      },
+      "time_format": {
+        "name": "Time format",
+        "state": {
+          "h24": "24 hours",
+          "h12": "12 hours"
+        }
+      }
+    },
+    "sensor": {
+      "heat_level": {
+        "name": "Heating level"
+      },
+      "connected_load": {
+        "name": "Connected load"
+      }
+    },
+    "switch": {
+      "keypad_lock": {
+        "name": "Keypad lock"
+      },
+      "early_start": {
+        "name": "Early start"
+      }
+    }
+  },
+  "issues": {
+    "yaml_imported": {
+      "title": "Version 1 configuration imported",
+      "description": "Your GT125 and its devices were moved from `configuration.yaml` to the interface. The entities keep their IDs, history and automations.\n\nCheck your devices, then remove the `sinope:` block from `configuration.yaml` and restart Home Assistant."
+    },
+    "yaml_import_failed": {
+      "title": "Version 1 configuration not imported",
+      "description": "The `sinope:` block of `configuration.yaml` could not be read: {error}.\n\nCorrect it and restart Home Assistant. Your version 1 files were not changed."
+    }
+  }
+}
