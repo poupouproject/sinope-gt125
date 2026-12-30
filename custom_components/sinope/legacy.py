@@ -20,6 +20,7 @@ from homeassistant.config_entries import (
 from homeassistant.const import CONF_API_KEY, CONF_HOST, CONF_TYPE, Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 
@@ -178,8 +179,21 @@ def async_adopt_entities(hass: HomeAssistant, entry: ConfigEntry) -> None:
             platform, DOMAIN, subentry.subentry_id
         ):
             continue
+        # Home Assistant shows the name of the device, then that of the entity.
+        # The main entity has no name of its own: the one chosen by the user
+        # goes to the device, or it would be shown after the default name.
+        if (item := registry.async_get(entity_id)) and item.name:
+            devices = dr.async_get(hass)
+            device = devices.async_get_or_create(
+                config_entry_id=entry.entry_id,
+                config_subentry_id=subentry.subentry_id,
+                identifiers={(DOMAIN, subentry.subentry_id)},
+                name=subentry.title,
+            )
+            devices.async_update_device(device.id, name_by_user=item.name)
         registry.async_update_entity(
             entity_id,
+            name=None,
             new_unique_id=subentry.subentry_id,
             config_entry_id=entry.entry_id,
             config_subentry_id=subentry.subentry_id,

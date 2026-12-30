@@ -8,6 +8,7 @@ from fake_gateway import API_KEY, GATEWAY_ID, FakeGateway
 from gt125 import Register, protocol
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.setup import async_setup_component
@@ -154,6 +155,16 @@ async def test_everything_is_taken_over(hass, entry, storage):
     state = hass.states.get("climate.sinope_bureau")
     assert state.state == "auto"
     assert state.name == "Mon bureau"
+    item = registry.async_get("climate.sinope_bureau")
+    device = dr.async_get(hass).async_get(item.device_id)
+    assert (device.name, device.name_by_user) == ("Bureau", "Mon bureau")
+    assert device.manufacturer == "Sinopé"
+    # The name survives a reload, and the other entities follow it.
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert hass.states.get("climate.sinope_bureau").name == "Mon bureau"
+    names = [state.name for state in hass.states.async_all("number")]
+    assert "Mon bureau Maximum setpoint" in names
     assert hass.states.get("light.mon_entree").state == "on"
     assert hass.states.get("switch.sinope").state == "on"
     assert issues(hass) == {"yaml_imported"}
