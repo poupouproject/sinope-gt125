@@ -10,7 +10,7 @@ from homeassistant.const import CONF_TYPE
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import TYPE_DIMMER, TYPE_LIGHT
+from .const import CONF_WATTAGE, TYPE_DIMMER, TYPE_LIGHT
 from .coordinator import SinopeConfigEntry, SinopeCoordinator
 from .entity import SinopeEntity
 from .gt125 import Register
@@ -42,6 +42,7 @@ class SinopeLight(SinopeEntity, LightEntity):
     ) -> None:
         """Choose the color mode from the device type."""
         super().__init__(coordinator, subentry)
+        self._wattage: str | None = subentry.data.get(CONF_WATTAGE)
         self._dimmer = subentry.data[CONF_TYPE] == TYPE_DIMMER
         self._attr_color_mode = (
             ColorMode.BRIGHTNESS if self._dimmer else ColorMode.ONOFF
@@ -61,6 +62,19 @@ class SinopeLight(SinopeEntity, LightEntity):
         if value is None or not self._dimmer:
             return None
         return min(255, round(value * 255 / 100))
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return the attributes that the templates of version 1 may use."""
+        attributes = {
+            "keypad": self._keypad(),
+            "event_timer": self._value(Register.TIMER),
+            "wattage_override": self._wattage,
+            "id": self._device_id,
+        }
+        if self._dimmer:
+            attributes["brightness_pct"] = self._value(Register.INTENSITY)
+        return attributes
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn on, at the last level unless one is given."""

@@ -57,6 +57,11 @@ class SinopeEntity(CoordinatorEntity[SinopeCoordinator]):
     def _value(self, register: Register) -> float | None:
         return self.coordinator.data.get(self._device_id, {}).get(register)
 
+    def _keypad(self) -> str | None:
+        """Return the keypad lock as version 1 wrote it."""
+        value = self._value(Register.KEYPAD_LOCK)
+        return None if value is None else "Locked" if value else "Unlocked"
+
     async def _async_write(self, register: Register, value: float) -> None:
         await self.coordinator.async_command(self._device_id, {register: value})
 

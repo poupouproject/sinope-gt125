@@ -5,7 +5,8 @@ from __future__ import annotations
 import logging
 import time
 from collections import deque
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from datetime import timedelta
 
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
@@ -46,7 +47,7 @@ from .gt125 import (
     Session,
     UnknownDevice,
 )
-from .gt125.protocol import encode_date, encode_temperature, encode_time
+from .gt125.protocol import BROADCAST, encode_date, encode_temperature, encode_time
 from .registers import (
     SAVED_SETTINGS,
     decode,
@@ -71,6 +72,19 @@ def settings_store(
 ) -> Store[dict[str, dict[str, float]]]:
     """Return where the settings of the devices are saved."""
     return Store(hass, STORE_VERSION, f"{DOMAIN}.{entry_id}")
+
+
+@contextmanager
+def _command_errors() -> Iterator[None]:
+    """Show the errors of a command to the user."""
+    try:
+        yield
+    except (GT125Error, ValueError) as err:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="command_failed",
+            translation_placeholders={"error": str(err)},
+        ) from err
 
 
 def _due(last: float | None, interval: timedelta) -> bool:
@@ -269,16 +283,41 @@ class SinopeCoordinator(DataUpdateCoordinator[dict[str, DeviceState]]):
         if (temperature := self._outdoor_temperature()) is None:
             return
         try:
-            async with self.client.session() as session:
-                await session.report(
-                    Register.OUTDOOR_TEMPERATURE, encode_temperature(temperature)
-                )
+            await self._async_report_outdoor(temperature)
         except DeviceError as err:
             _LOGGER.warning("The outdoor temperature could not be sent: %s", err)
         else:
             self._outdoor_sent = time.monotonic()
 
+    async def _async_report_outdoor(
+        self, temperature: float, device_id: str = BROADCAST
+    ) -> None:
+        async with self.client.session() as session:
+            await session.report(
+                Register.OUTDOOR_TEMPERATURE,
+                encode_temperature(temperature),
+                device_id,
+            )
+
+    async def async_send_outdoor_now(
+        self, temperature: float, device_id: str = BROADCAST
+    ) -> None:
+        """Send a temperature chosen by the user, in Celsius."""
+        with _command_errors():
+            await self._async_report_outdoor(temperature, device_id)
+
     async def _async_send_clock(self) -> None:
+        try:
+            await self._async_report_clock()
+        except DeviceError as err:
+            _LOGGER.warning("The time could not be sent to the devices: %s", err)
+
+    async def async_send_clock_now(self) -> None:
+        """Send the time, the date and the sun times at the user's request."""
+        with _command_errors():
+            await self._async_report_clock()
+
+    async def _async_report_clock(self) -> None:
         now = dt_util.now()
         values = [
             (Register.TIME, encode_time(now)),
@@ -290,14 +329,18 @@ class SinopeCoordinator(DataUpdateCoordinator[dict[str, DeviceState]]):
         ):
             if moment := get_astral_event_date(self.hass, event, now.date()):
                 values.append((register, encode_time(dt_util.as_local(moment))))
-        try:
+        async with self.client.session() as session:
+            for register, value in values:
+                await session.report(register, value)
+        self._clock_sent = time.monotonic()
+
+    async def async_write_only(
+        self, device_id: str, register: Register, value: bytes
+    ) -> None:
+        """Write a register that is never read."""
+        with _command_errors():
             async with self.client.session() as session:
-                for register, value in values:
-                    await session.report(register, value)
-        except DeviceError as err:
-            _LOGGER.warning("The time could not be sent to the devices: %s", err)
-        else:
-            self._clock_sent = time.monotonic()
+                await session.write(device_id, register, value)
 
     async def async_command(
         self,
@@ -307,7 +350,7 @@ class SinopeCoordinator(DataUpdateCoordinator[dict[str, DeviceState]]):
         send_time: bool = False,
     ) -> None:
         """Write registers, then read them back to show the real state."""
-        try:
+        with _command_errors():
             async with self.client.session() as session:
                 if send_time:
                     await session.write(
@@ -316,12 +359,6 @@ class SinopeCoordinator(DataUpdateCoordinator[dict[str, DeviceState]]):
                 for register, value in writes.items():
                     await session.write(device_id, register, encode(register, value))
                 await self._async_read_back(session, device_id, set(writes))
-        except (GT125Error, ValueError) as err:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="command_failed",
-                translation_placeholders={"error": str(err)},
-            ) from err
         self.async_update_listeners()
 
     async def _async_read_back(

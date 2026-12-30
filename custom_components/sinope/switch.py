@@ -66,6 +66,17 @@ class SinopeSwitch(SinopeEntity, SwitchEntity):
         value = self._value(Register.INTENSITY)
         return None if value is None else value > 0
 
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return the attributes that the templates of version 1 may use."""
+        return {
+            "current_power_w": self._value(Register.POWER),
+            "wattage": self._value(Register.CONNECTED_LOAD),
+            "event timer": self._value(Register.TIMER),
+            "keypad": self._keypad(),
+            "id": self._device_id,
+        }
+
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Power the load."""
         await self._async_write(Register.INTENSITY, 100)

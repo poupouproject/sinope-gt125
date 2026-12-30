@@ -44,8 +44,26 @@ schedule is not included.
 
 ## Coming from version 1
 
-The `sinope:` block of `configuration.yaml` is no longer used: remove it and add
-the devices again. LED color and the advanced backlight mode are not back yet.
+1. Make a full backup of Home Assistant: going back to version 1 requires it.
+2. Keep the `sinope:` block of `configuration.yaml`, install version 2 and restart.
+   The gateways and the devices are imported from it and from the
+   `.storage/sinope_devices.json` files. No button to push.
+3. Check your devices, then remove the `sinope:` block, as the repair notice says.
+
+**What stays the same:** entity IDs, and so the history, automations and dashboards;
+the names you gave in Home Assistant; the `sinope.*` actions; the `temporary` preset;
+the attributes such as `heat_level`, `wattage` and `brightness_pct`.
+
+**What changes:**
+
+- The default names lose their prefix: "sinope Office" becomes "Office".
+- These attributes are gone: `alarm`, `rssi`, `server`, `backlight state`,
+  `operation_mode`, `led_on` and `led_off`.
+- `scan_interval`, `my_city` and `time_zone` are ignored. Devices are read every
+  minute, and the location and time zone are those of Home Assistant.
+- The time is sent to the devices automatically. An automation that does it is no
+  longer needed, but does no harm.
+
 Schedules and floor temperatures are not available: their registers are unknown.
 
 ## Sharing a problem

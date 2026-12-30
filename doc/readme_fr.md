@@ -46,10 +46,30 @@ et garde les mêmes entités. L'horaire n'est pas inclus.
 
 ## En provenance de la version 1
 
-Le bloc `sinope:` de `configuration.yaml` ne sert plus : le retirer et ajouter les
-appareils à nouveau. La couleur des DEL et le mode avancé de rétroéclairage ne sont pas
-encore revenus. Les horaires et les températures de plancher ne sont pas offerts : leurs
-registres sont inconnus.
+1. Faire une sauvegarde complète de Home Assistant : elle est nécessaire pour revenir
+   à la version 1.
+2. Garder le bloc `sinope:` de `configuration.yaml`, installer la version 2 et
+   redémarrer. Les passerelles et les appareils sont importés à partir de ce bloc et des
+   fichiers `.storage/sinope_devices.json`. Aucun bouton à appuyer.
+3. Vérifier les appareils, puis retirer le bloc `sinope:`, comme l'indique l'avis dans
+   les réparations.
+
+**Ce qui reste pareil :** les ID des entités, donc l'historique, les automatisations et
+les tableaux de bord; les noms donnés dans Home Assistant; les actions `sinope.*`; le
+préréglage `temporary`; les attributs comme `heat_level`, `wattage` et `brightness_pct`.
+
+**Ce qui change :**
+
+- Les noms par défaut perdent leur préfixe : « sinope Bureau » devient « Bureau ».
+- Ces attributs disparaissent : `alarm`, `rssi`, `server`, `backlight state`,
+  `operation_mode`, `led_on` et `led_off`.
+- `scan_interval`, `my_city` et `time_zone` sont ignorés. Les appareils sont lus chaque
+  minute, et l'emplacement et le fuseau horaire sont ceux de Home Assistant.
+- L'heure est envoyée automatiquement aux appareils. Une automatisation qui le fait
+  n'est plus nécessaire, mais ne nuit pas.
+
+Les horaires et les températures de plancher ne sont pas offerts : leurs registres sont
+inconnus.
 
 ## Partager un problème
 

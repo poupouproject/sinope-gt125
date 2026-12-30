@@ -112,6 +112,9 @@
     },
     "min_above_max": {
       "message": "La consigne minimale doit rester sous la consigne maximale."
+    },
+    "unknown_entity": {
+      "message": "{entity_id} n'est pas un appareil Sinopé que cette action peut modifier, ou son GT125 n'est pas connecté."
     }
   },
   "options": {
@@ -129,6 +132,17 @@
     }
   },
   "entity": {
+    "climate": {
+      "thermostat": {
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "temporary": "Temporaire"
+            }
+          }
+        }
+      }
+    },
     "number": {
       "setpoint_min": {
         "name": "Consigne minimale"
@@ -188,6 +202,16 @@
       "early_start": {
         "name": "Préchauffage anticipé"
       }
+    }
+  },
+  "issues": {
+    "yaml_imported": {
+      "title": "Configuration de la version 1 importée",
+      "description": "Ton GT125 et ses appareils sont passés de `configuration.yaml` à l'interface. Les entités gardent leur ID, leur historique et leurs automatisations.\n\nVérifie tes appareils, puis retire le bloc `sinope:` de `configuration.yaml` et redémarre Home Assistant."
+    },
+    "yaml_import_failed": {
+      "title": "Configuration de la version 1 non importée",
+      "description": "Le bloc `sinope:` de `configuration.yaml` n'a pas pu être lu : {error}.\n\nCorrige-le et redémarre Home Assistant. Tes fichiers de la version 1 n'ont pas été modifiés."
     }
   }
 }

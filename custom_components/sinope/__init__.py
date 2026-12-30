@@ -2,14 +2,22 @@
 
 from __future__ import annotations
 
+import voluptuous as vol
 from homeassistant.const import CONF_API_KEY, CONF_HOST, CONF_PORT, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.typing import ConfigType
 
 from .const import CONF_GATEWAY_ID, DOMAIN
 from .coordinator import SinopeConfigEntry, SinopeCoordinator, settings_store
 from .gt125 import AuthenticationFailed, GT125Client, GT125Error
+from .legacy import async_adopt_entities, async_import_yaml
+from .services import async_setup_services
+
+# Version 1 was configured in YAML. Accept anything here: an old block with an
+# error must not stop the entries that were already imported.
+CONFIG_SCHEMA = vol.Schema({vol.Optional(DOMAIN): object}, extra=vol.ALLOW_EXTRA)
 
 PLATFORMS = [
     Platform.CLIMATE,
@@ -19,6 +27,15 @@ PLATFORMS = [
     Platform.SENSOR,
     Platform.SWITCH,
 ]
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Register the services and import what version 1 left."""
+    async_setup_services(hass)
+    if DOMAIN in config:
+        # Not awaited: the new entries wait for the end of this function.
+        hass.async_create_task(async_import_yaml(hass, config[DOMAIN]))
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: SinopeConfigEntry) -> bool:
@@ -44,6 +61,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SinopeConfigEntry) -> bo
         model="GT125",
         name="GT125",
     )
+    async_adopt_entities(hass, entry)
     coordinator = SinopeCoordinator(hass, entry, client, gateway.id)
     await coordinator.async_load_settings()
     entry.runtime_data = coordinator

@@ -28,6 +28,7 @@ from .const import (
     CONF_GATEWAY_ID,
     CONF_OUTDOOR_ENTITY,
     CONF_RESTORE,
+    CONF_SUBENTRIES,
     DEVICE_TYPES,
     DOMAIN,
     SUBENTRY_DEVICE,
@@ -110,6 +111,19 @@ class SinopeConfigFlow(ConfigFlow, domain=DOMAIN):
                 suggested,
             ),
             errors=errors,
+        )
+
+    async def async_step_import(self, import_data: dict[str, Any]) -> ConfigFlowResult:
+        """Take over a gateway of version 1, whose key is already known.
+
+        The gateway is not contacted: if it is off, the entry tries again later.
+        """
+        data = dict(import_data)
+        subentries = data.pop(CONF_SUBENTRIES)
+        await self.async_set_unique_id(data[CONF_GATEWAY_ID])
+        self._abort_if_unique_id_configured()
+        return self.async_create_entry(
+            title="GT125", data=self._data | data, subentries=subentries
         )
 
     async def async_step_pair(

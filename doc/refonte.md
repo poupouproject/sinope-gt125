@@ -16,6 +16,9 @@ l'interface, sans script, sans YAML et sans Neviweb.
   openHAB) doit déjà s'en servir. Un réglage n'est offert qu'après une première lecture.
 - **L'identité vient de l'emplacement, pas de l'appareil**, pour garder les mêmes
   entités après un remplacement.
+- **La version 1 est reprise automatiquement** (`legacy.py`) : le YAML et les fichiers
+  d'appareils sont importés, et les entités gardent leur ID. Ses services restent offerts
+  (`services.py`).
 - **L'auteur d'origine sera avisé si les essais sont concluants.**
 
 ## Étapes

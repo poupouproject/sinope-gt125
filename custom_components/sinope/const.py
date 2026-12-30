@@ -8,6 +8,9 @@ CONF_GATEWAY_ID = "gateway_id"
 CONF_DEVICE_ID = "device_id"
 CONF_OUTDOOR_ENTITY = "outdoor_entity"
 CONF_RESTORE = "restore"
+CONF_SUBENTRIES = "subentries"
+# Load written by hand in version 1: lights do not measure it.
+CONF_WATTAGE = "wattage"
 
 SUBENTRY_DEVICE = "device"
 

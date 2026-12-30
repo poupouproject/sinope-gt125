@@ -112,6 +112,9 @@
     },
     "min_above_max": {
       "message": "The minimum setpoint must stay below the maximum setpoint."
+    },
+    "unknown_entity": {
+      "message": "{entity_id} is not a Sinopé device that this action can change, or its GT125 is not connected."
     }
   },
   "options": {
@@ -129,6 +132,17 @@
     }
   },
   "entity": {
+    "climate": {
+      "thermostat": {
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "temporary": "Temporary"
+            }
+          }
+        }
+      }
+    },
     "number": {
       "setpoint_min": {
         "name": "Minimum setpoint"
@@ -188,6 +202,16 @@
       "early_start": {
         "name": "Early start"
       }
+    }
+  },
+  "issues": {
+    "yaml_imported": {
+      "title": "Version 1 configuration imported",
+      "description": "Your GT125 and its devices were moved from `configuration.yaml` to the interface. The entities keep their IDs, history and automations.\n\nCheck your devices, then remove the `sinope:` block from `configuration.yaml` and restart Home Assistant."
+    },
+    "yaml_import_failed": {
+      "title": "Version 1 configuration not imported",
+      "description": "The `sinope:` block of `configuration.yaml` could not be read: {error}.\n\nCorrect it and restart Home Assistant. Your version 1 files were not changed."
     }
   }
 }

@@ -24,11 +24,14 @@ from .gt125 import Register
 PARALLEL_UPDATES = 0
 
 MODE_OFF = 0
+MODE_FREEZE_PROTECT = 1
 MODE_MANUAL = 2
 MODE_AUTO = 3
 MODE_AWAY = 5
 # Added to the mode when the setpoint is changed until the next period.
 BYPASS_FLAG = 0x80
+PRESET_BYPASS = "temporary"
+BYPASSABLE_MODES = (MODE_FREEZE_PROTECT, MODE_AUTO, MODE_AWAY)
 
 AWAY_OFF = 0
 AWAY_ON = 2
@@ -57,10 +60,11 @@ class SinopeThermostat(SinopeEntity, ClimateEntity):
     """A thermostat."""
 
     _attr_name = None  # Named after the device
+    _attr_translation_key = "thermostat"
     _attr_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_target_temperature_step = 0.5
     _attr_hvac_modes = [HVACMode.OFF, HVACMode.HEAT, HVACMode.AUTO]
-    _attr_preset_modes = [PRESET_NONE, PRESET_AWAY]
+    _attr_preset_modes = [PRESET_NONE, PRESET_AWAY, PRESET_BYPASS]
     _attr_supported_features = (
         ClimateEntityFeature.TARGET_TEMPERATURE
         | ClimateEntityFeature.PRESET_MODE
@@ -72,6 +76,36 @@ class SinopeThermostat(SinopeEntity, ClimateEntity):
     def _mode(self) -> int | None:
         mode = self._value(Register.MODE)
         return None if mode is None else int(mode) & ~BYPASS_FLAG
+
+    @property
+    def _bypassed(self) -> bool:
+        return bool(int(self._value(Register.MODE) or 0) & BYPASS_FLAG)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return the attributes that the templates of version 1 may use."""
+        level = self._value(Register.HEAT_LEVEL)
+        load = self._value(Register.CONNECTED_LOAD)
+        display = self._value(Register.SECOND_DISPLAY)
+        backlight = self._value(Register.BACKLIGHT_IDLE)
+        return {
+            "heat_level": level,
+            "pi_heating_demand": level,
+            "wattage": load,
+            "wattage_override": load,
+            "keypad": self._keypad(),
+            "display2": None
+            if display is None
+            else "Outside"
+            if display
+            else "Setpoint",
+            "backlight_idle": None
+            if backlight is None
+            else "On"
+            if backlight
+            else "Off",
+            "id": self._device_id,
+        }
 
     @property
     def current_temperature(self) -> float | None:
@@ -115,9 +149,11 @@ class SinopeThermostat(SinopeEntity, ClimateEntity):
 
     @property
     def preset_mode(self) -> str | None:
-        """Return whether the away setpoint is active."""
+        """Return whether the away or a temporary setpoint is active."""
         if self._mode is None:
             return None
+        if self._bypassed:
+            return PRESET_BYPASS
         return PRESET_AWAY if self._mode == MODE_AWAY else PRESET_NONE
 
     async def async_set_temperature(self, **kwargs: Any) -> None:
@@ -142,8 +178,13 @@ class SinopeThermostat(SinopeEntity, ClimateEntity):
         await self.async_set_hvac_mode(HVACMode.OFF)
 
     async def async_set_preset_mode(self, preset_mode: str) -> None:
-        """Enter or leave the away mode."""
+        """Enter or leave the away mode, or suspend the schedule."""
         away = AWAY_ON if preset_mode == PRESET_AWAY else AWAY_OFF
-        await self.coordinator.async_command(
-            self._device_id, {Register.AWAY: away}, send_time=True
-        )
+        writes = {Register.AWAY: away}
+        if preset_mode == PRESET_BYPASS:
+            if self._mode not in BYPASSABLE_MODES:
+                return  # As in version 1: there is no schedule to suspend.
+            writes[Register.MODE] = self._mode | BYPASS_FLAG
+        elif preset_mode == PRESET_NONE and self._bypassed and self._mode is not None:
+            writes[Register.MODE] = self._mode
+        await self.coordinator.async_command(self._device_id, writes, send_time=True)
