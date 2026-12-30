@@ -30,9 +30,11 @@ class FakeGateway:
         self.registers = {}  # (device hex, register bytes) -> value
         self.silent = set()  # the gateway reports status fc
         self.no_answer = set()  # same, for one (device hex, register bytes)
+        self.busy = False  # the queue is full
         self.mute = set()  # nothing at all comes back
         self.refuse = 0  # close this many connections at once
         self.drop = set()  # (device hex, register bytes) that end the connection
+        self.drop_except = None  # command that still works for these registers
         self.web_button = False
         self.before_answer = []  # frames sent just before the next answer
         self.link_device = None  # device announced right after login
@@ -77,7 +79,8 @@ class FakeGateway:
                     pinged |= frame[4:6] == protocol.CMD_PING
                     if frame[4:6] == protocol.CMD_KEY and not pinged:
                         return  # openHAB: a ping must come first
-                    if (frame[17:21].hex(), frame[22:26]) in self.drop:
+                    target = frame[17:21].hex(), frame[22:26]
+                    if target in self.drop and frame[4:6] != self.drop_except:
                         return
                     if reply := self._handle(frame):
                         await self._send(writer, reply)
@@ -115,9 +118,12 @@ class FakeGateway:
             return answer(sequence, 0x01, device)
         if device.hex() in self.mute:
             return b""
+        if self.busy and register != protocol.Register.INTENSITY.raw:
+            return answer(sequence, 0xFE, device)
         queued = answer(sequence, 0x00, device, more=True)
         key = (device.hex(), register)
-        if device.hex() in self.silent or key in self.no_answer:
+        unread = self.no_answer if command == protocol.CMD_READ else set()
+        if device.hex() in self.silent or key in unread:
             return queued + answer(sequence, 0xFC, device)
         if key not in self.registers:
             return answer(sequence, 0xFA, device)

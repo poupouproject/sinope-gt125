@@ -474,6 +474,74 @@ async def test_missing_setting_is_not_shown(hass, gateway, entry):
     assert asked == {Register.INTENSITY.raw}
 
 
+async def test_missing_setting_is_tried_again_later(hass, gateway, entry):
+    """Two misses may come from the radio: do not give up for good."""
+    key = HALL, Register.KEYPAD_LOCK.raw
+    await poll(hass, entry)
+    gateway.registers[key] = b"\x01"
+    coordinator = entry.runtime_data
+    coordinator._settings_read.clear()
+    await poll(hass, entry, 1)
+    assert "keypad_lock" not in device_entities(hass, entry, "Entrée")
+    coordinator._settings_read.clear()
+    with patch(
+        "custom_components.sinope.coordinator.MISSING_SETTING_RETRY", timedelta(0)
+    ):
+        await poll(hass, entry, 1)
+    assert "keypad_lock" in device_entities(hass, entry, "Entrée")
+
+
+async def test_busy_gateway_drops_no_setting(hass, gateway, entry):
+    """A full queue says nothing about the setting."""
+    gateway.registers[HALL, Register.KEYPAD_LOCK.raw] = b"\x01"
+    coordinator = entry.runtime_data
+    coordinator._settings_read.clear()
+    coordinator._failures.clear()
+    gateway.busy = True
+    await poll(hass, entry, 3)
+    assert not [key for key in coordinator._failures if key[0] == HALL]
+    gateway.busy = False
+    await poll(hass, entry, 1)
+    assert "keypad_lock" in device_entities(hass, entry, "Entrée")
+
+
+async def test_dropped_connection_while_reading_settings(hass, gateway, entry):
+    """Keep what was read before, and read the rest at the next poll."""
+
+    def limits():
+        attributes = hass.states.get(OFFICE_ENTITY).attributes
+        return attributes["min_temp"], attributes["max_temp"]
+
+    coordinator = entry.runtime_data
+    coordinator._settings_read.clear()
+    gateway.registers[OFFICE, Register.SETPOINT_MIN.raw] = b"\xbc\x02"
+    gateway.drop.add((OFFICE, Register.SETPOINT_MAX.raw))
+    await poll(hass, entry, 1)
+    assert limits() == (7, 25)
+    gateway.drop.clear()
+    gateway.registers[OFFICE, Register.SETPOINT_MAX.raw] = b"\xfc\x08"
+    await poll(hass, entry, 3)
+    assert limits() == (7, 23)
+
+
+@pytest.mark.parametrize("failure", ["no_answer", "drop"])
+async def test_failed_read_back(hass, gateway, entry, failure):
+    """Show the new value at the next poll, not an hour later."""
+    await poll(hass, entry)
+    lock = device_entities(hass, entry, "Bureau")["keypad_lock"]
+    assert hass.states.get(lock).state == "off"
+    key = OFFICE, Register.KEYPAD_LOCK.raw
+    gateway.drop_except = protocol.CMD_WRITE
+    getattr(gateway, failure).add(key)
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": lock}, blocking=True
+    )
+    assert gateway.registers[key] == b"\x01"
+    getattr(gateway, failure).clear()
+    await poll(hass, entry, 1)
+    assert hass.states.get(lock).state == "on"
+
+
 async def test_outdoor_temperature(hass, gateway, entry):
     """Send the temperature of the chosen entity, in Celsius."""
     hass.states.async_set("sensor.dehors", "14", {"unit_of_measurement": "°F"})

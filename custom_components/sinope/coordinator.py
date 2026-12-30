@@ -29,6 +29,7 @@ from .const import (
     CONF_DEVICE_ID,
     CONF_OUTDOOR_ENTITY,
     DOMAIN,
+    MISSING_SETTING_RETRY,
     OUTDOOR_INTERVAL,
     SCAN_INTERVAL,
     SETTINGS_INTERVAL,
@@ -41,7 +42,7 @@ from .gt125 import (
     ConnectionLost,
     DeviceError,
     DeviceNotResponding,
-    GatewayUnreachable,
+    GatewayBusy,
     GT125Client,
     GT125Error,
     Register,
@@ -124,8 +125,10 @@ class SinopeCoordinator(DataUpdateCoordinator[dict[str, DeviceState]]):
         self._faults: set[tuple[str, Register]] = set()
         self._settings_read: dict[str, float] = {}
         self._pending: dict[str, list[Register]] = {}
-        # Settings that a device never answers, because its model lacks them.
+        # Settings that a device does not answer, often because its model lacks
+        # them: failures in a row, and when the last one happened.
         self._failures: dict[tuple[str, Register], int] = {}
+        self._failed_at: dict[tuple[str, Register], float] = {}
         self._store = settings_store(hass, entry.entry_id)
         self._saved: dict[str, dict[str, float]] = {}
         self._outdoor_sent: float | None = None
@@ -203,7 +206,12 @@ class SinopeCoordinator(DataUpdateCoordinator[dict[str, DeviceState]]):
     ) -> None:
         device_id = subentry.data[CONF_DEVICE_ID]
         device_type = subentry.data[CONF_TYPE]
-        state = await self._async_read(session, device_id, state_registers(device_type))
+        try:
+            state = await self._async_read(
+                session, device_id, state_registers(device_type)
+            )
+        except GatewayBusy:
+            state = {}
         if not state:
             self._missed_poll(device_id)
             return
@@ -211,9 +219,7 @@ class SinopeCoordinator(DataUpdateCoordinator[dict[str, DeviceState]]):
         if self._silent_since.pop(device_id, None):
             _LOGGER.info("Device %s answers again", device_id)
         self._merge_state(device_id, state, state_registers(device_type))
-        settings = await self._async_read_settings(session, device_id, device_type)
-        self.data[device_id] |= settings
-        self._save_settings(subentry.subentry_id, settings)
+        await self._async_read_settings(session, subentry)
 
     def _missed_poll(self, device_id: str) -> None:
         """Keep the last state for a while, then give up on the device."""
@@ -250,42 +256,63 @@ class SinopeCoordinator(DataUpdateCoordinator[dict[str, DeviceState]]):
                 known[register] = value
 
     async def _async_read_settings(
-        self, session: Session, device_id: str, device_type: str
-    ) -> DeviceState:
+        self, session: Session, subentry: ConfigSubentry
+    ) -> None:
         """Read the next few settings that are due."""
+        device_id = subentry.data[CONF_DEVICE_ID]
         if _due(self._settings_read.get(device_id), SETTINGS_INTERVAL):
             self._settings_read[device_id] = time.monotonic()
             self._pending[device_id] = [
                 register
-                for register in setting_registers(device_type)
+                for register in setting_registers(subentry.data[CONF_TYPE])
                 if self._failures.get((device_id, register), 0) < MAX_MISSES
+                or _due(
+                    self._failed_at.get((device_id, register)), MISSING_SETTING_RETRY
+                )
             ]
-        settings: DeviceState = {}
         pending = self._pending[device_id]
         for register in pending[:SETTINGS_PER_POLL]:
-            pending.remove(register)
             key = device_id, register
-            value = await self._async_read_one(session, device_id, register)
-            if value is not None:
-                settings[register] = value
+            try:
+                state = await self._async_read(session, device_id, (register,))
+            except GatewayBusy:
+                break  # It says nothing about the setting: try at the next poll.
+            except ConnectionLost as err:
+                _LOGGER.debug("Reading %s of %s: %s", register.name, device_id, err)
+                state = {}
+            pending.remove(register)
+            if (value := state.get(register)) is not None:
+                self.data[device_id][register] = value
+                self._save_settings(subentry.subentry_id, {register: value})
                 self._failures.pop(key, None)
                 continue
             self._failures[key] = self._failures.get(key, 0) + 1
+            self._failed_at[key] = time.monotonic()
             if self._failures[key] < MAX_MISSES:
                 pending.append(register)
             break  # It may have cost 11 s: leave the rest for the next poll.
-        return settings
 
-    async def _async_read_one(
-        self, session: Session, device_id: str, register: Register
-    ) -> float | None:
-        state = await self._async_read(session, device_id, (register,))
-        return state.get(register)
+    def _read_soon(self, device_id: str, registers: set[Register]) -> None:
+        """Read settings at the next poll, which always reads the state."""
+        for subentry in self.devices():
+            if subentry.data[CONF_DEVICE_ID] != device_id:
+                continue
+            pending = self._pending.setdefault(device_id, [])
+            for register in setting_registers(subentry.data[CONF_TYPE]):
+                if register in registers:
+                    if register in pending:
+                        pending.remove(register)
+                    pending.insert(0, register)
+                    # The device has just accepted it, so it does exist.
+                    self._failures.pop((device_id, register), None)
 
     async def _async_read(
         self, session: Session, device_id: str, registers: tuple[Register, ...]
     ) -> dict[Register, float | None]:
-        """Return the registers that answered, with None for a fault code."""
+        """Return the registers that answered, with None for a fault code.
+
+        GatewayBusy is raised only if nothing was read.
+        """
         state: dict[Register, float | None] = {}
         misses = 0
         for register in registers:
@@ -295,6 +322,10 @@ class SinopeCoordinator(DataUpdateCoordinator[dict[str, DeviceState]]):
                 self.read_times.append(time.monotonic() - start)
                 state[register] = self._decode(device_id, register, raw)
             except UnknownDevice:
+                break
+            except GatewayBusy:
+                if not state:
+                    raise
                 break
             except DeviceNotResponding:
                 misses += 1
@@ -429,8 +460,9 @@ class SinopeCoordinator(DataUpdateCoordinator[dict[str, DeviceState]]):
             registers = {Register.MODE, Register.SETPOINT}
         try:
             state = await self._async_read(session, device_id, tuple(registers))
-        except GatewayUnreachable:
-            return  # The write itself went through; the next poll catches up.
+        except (ConnectionLost, GatewayBusy):
+            state = {}  # The write itself went through.
+        self._read_soon(device_id, registers - set(state))
         if not state:
             return
         self._merge_state(device_id, state, tuple(state))

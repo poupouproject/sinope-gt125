@@ -26,6 +26,8 @@ SILENT_DEVICE_RETRY = timedelta(minutes=5)
 # Settings are read again this often, a few at each poll.
 SETTINGS_INTERVAL = timedelta(hours=1)
 SETTINGS_PER_POLL = 4
+# A setting that a device never answers is tried again this often.
+MISSING_SETTING_RETRY = timedelta(days=1)
 # The thermostats stop showing it when it is over an hour old.
 OUTDOOR_INTERVAL = timedelta(minutes=30)
 # Thermostats run their own schedule and need the time to do it.
