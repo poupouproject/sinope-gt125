@@ -1,0 +1,327 @@
+"""Tests in a real Home Assistant core, against the fake gateway."""
+
+import asyncio
+from datetime import timedelta
+from unittest.mock import patch
+
+import pytest
+from fake_gateway import API_KEY, GATEWAY_ID, FakeGateway
+from gt125 import Register, protocol
+from homeassistant import config_entries
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+)
+
+from custom_components.sinope.diagnostics import async_get_config_entry_diagnostics
+
+DOMAIN = "sinope"
+OFFICE = "2e320100"
+HALL = "5a2c0100"
+OFFICE_ENTITY = "climate.bureau"
+
+
+@pytest.fixture(autouse=True)
+def _enable(enable_custom_integrations, socket_enabled):
+    """Load the integration and allow the local fake gateway."""
+
+
+@pytest.fixture
+async def gateway():
+    """Serve one thermostat and one dimmer."""
+    async with FakeGateway() as fake:
+        for register, value in (
+            (Register.ROOM_TEMPERATURE, "3408"),
+            (Register.SETPOINT, "d007"),
+            (Register.HEAT_LEVEL, "32"),
+            (Register.MODE, "03"),
+            (Register.AWAY, "00"),
+            (Register.TIME, "000000"),
+            (Register.SETPOINT_MIN, "f401"),
+            (Register.SETPOINT_MAX, "c409"),
+        ):
+            fake.registers[OFFICE, register.raw] = bytes.fromhex(value)
+        fake.registers[HALL, Register.INTENSITY.raw] = b"\x32"
+        with patch("custom_components.sinope.config_flow.DEFAULT_PORT", fake.port):
+            yield fake
+
+
+@pytest.fixture
+async def entry(hass, gateway):
+    """Set up a gateway with its two devices."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=GATEWAY_ID,
+        data={
+            "host": "127.0.0.1",
+            "port": gateway.port,
+            "gateway_id": GATEWAY_ID,
+            "api_key": API_KEY,
+        },
+        subentries_data=[
+            {
+                "data": {"device_id": device_id, "type": kind},
+                "subentry_type": "device",
+                "title": name,
+                "unique_id": device_id,
+            }
+            for device_id, kind, name in (
+                (OFFICE, "thermostat", "Bureau"),
+                (HALL, "dimmer", "Entrée"),
+            )
+        ],
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    return entry
+
+
+async def finish(hass, manager, result):
+    """Let a progress step end and return what comes next."""
+    for _ in range(100):
+        if result["type"] != "progress":
+            return result
+        await asyncio.sleep(0.02)
+        await hass.async_block_till_done()
+        result = await manager.async_configure(result["flow_id"])
+    raise AssertionError("still waiting")
+
+
+async def test_pair_then_add_a_device(hass, gateway):
+    """Do everything from the interface, starting with nothing."""
+    flows = hass.config_entries.flow
+    with patch(
+        "custom_components.sinope.config_flow.async_find_gateways",
+        return_value=["127.0.0.1"],
+    ):
+        result = await flows.async_init(
+            DOMAIN, context={"source": config_entries.SOURCE_USER}
+        )
+    host = next(iter(result["data_schema"].schema))
+    assert host.description == {"suggested_value": "127.0.0.1"}
+
+    result = await flows.async_configure(
+        result["flow_id"], {"host": "127.0.0.1", "gateway_id": "nope"}
+    )
+    assert result["errors"] == {"gateway_id": "invalid_gateway_id"}
+
+    result = await flows.async_configure(
+        result["flow_id"], {"host": "127.0.0.1", "gateway_id": GATEWAY_ID.upper()}
+    )
+    assert result["type"] == "progress"
+    gateway.web_button = True
+    await asyncio.sleep(2.2)  # The key is asked for again every 2 s.
+    result = await finish(hass, flows, result)
+    assert result["type"] == "create_entry"
+    entry = result["result"]
+    assert entry.data["api_key"] == API_KEY
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert entry.state is config_entries.ConfigEntryState.LOADED
+
+    gateway.link_device = OFFICE
+    devices = hass.config_entries.subentries
+    result = await devices.async_init(
+        (entry.entry_id, "device"), context={"source": "user"}
+    )
+    result = await finish(hass, devices, result)
+    assert result["step_id"] == "details"
+    result = await devices.async_configure(
+        result["flow_id"], {"name": "Bureau", "type": "thermostat"}
+    )
+    assert result["type"] == "create_entry"
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert hass.states.get(OFFICE_ENTITY).attributes["current_temperature"] == 21
+
+    result = await devices.async_init(
+        (entry.entry_id, "device"), context={"source": "user"}
+    )
+    result = await finish(hass, devices, result)
+    assert result["reason"] == "already_configured"
+
+
+async def test_closing_the_dialog_frees_the_gateway(hass, gateway, entry):
+    """A cancelled detection must not block the gateway."""
+    devices = hass.config_entries.subentries
+    result = await devices.async_init(
+        (entry.entry_id, "device"), context={"source": "user"}
+    )
+    await asyncio.sleep(0.05)
+    devices.async_abort(result["flow_id"])
+    async with asyncio.timeout(3):
+        async with entry.runtime_data.client.session():
+            pass
+
+
+async def test_failed_pairing_can_be_retried(hass, gateway):
+    """Offer another try when the button was not pushed."""
+    flows = hass.config_entries.flow
+    with (
+        patch(
+            "custom_components.sinope.config_flow.async_find_gateways", return_value=[]
+        ),
+        patch("custom_components.sinope.config_flow.BUTTON_TIMEOUT", 0.1),
+    ):
+        result = await flows.async_init(DOMAIN, context={"source": "user"})
+        result = await flows.async_configure(
+            result["flow_id"], {"host": "127.0.0.1", "gateway_id": GATEWAY_ID}
+        )
+        result = await finish(hass, flows, result)
+        assert result["step_id"] == "pair_failed"
+    gateway.web_button = True
+    result = await flows.async_configure(result["flow_id"], {})
+    result = await finish(hass, flows, result)
+    assert result["type"] == "create_entry"
+
+
+async def test_thermostat(hass, gateway, entry):
+    """Read and command a thermostat."""
+    state = hass.states.get(OFFICE_ENTITY)
+    assert state.state == "auto"
+    assert state.attributes["temperature"] == 20
+    assert state.attributes["hvac_action"] == "heating"
+    assert (state.attributes["min_temp"], state.attributes["max_temp"]) == (5, 25)
+
+    async def call(service, **data):
+        await hass.services.async_call(
+            "climate", service, {"entity_id": OFFICE_ENTITY, **data}, blocking=True
+        )
+        return hass.states.get(OFFICE_ENTITY)
+
+    assert (await call("set_temperature", temperature=19.5)).attributes[
+        "temperature"
+    ] == 19.5
+    assert gateway.registers[OFFICE, Register.SETPOINT.raw] == b"\x9e\x07"
+    assert (await call("set_hvac_mode", hvac_mode="heat")).state == "heat"
+    assert (await call("set_hvac_mode", hvac_mode="off")).state == "off"
+    gateway.registers[OFFICE, Register.TIME.raw] = b""
+    assert (await call("turn_on")).state == "auto"
+    assert len(gateway.registers[OFFICE, Register.TIME.raw]) == 3
+    await call("set_preset_mode", preset_mode="away")
+    assert gateway.registers[OFFICE, Register.AWAY.raw] == b"\x02"
+
+
+async def test_bypassed_schedule_is_still_auto(hass, gateway, entry):
+    """Mode 131 is the automatic mode with a temporary setpoint."""
+    gateway.registers[OFFICE, Register.MODE.raw] = b"\x83"
+    await entry.runtime_data.async_refresh()
+    assert hass.states.get(OFFICE_ENTITY).state == "auto"
+
+
+async def test_dimmer(hass, gateway, entry):
+    """Command a dimmer."""
+    entity_id = "light.entree"
+    assert hass.states.get(entity_id).attributes["brightness"] == 128
+    await hass.services.async_call(
+        "light", "turn_on", {"entity_id": entity_id, "brightness": 255}, blocking=True
+    )
+    assert gateway.registers[HALL, Register.INTENSITY.raw] == b"\x64"
+    await hass.services.async_call(
+        "light", "turn_off", {"entity_id": entity_id}, blocking=True
+    )
+    assert hass.states.get(entity_id).state == "off"
+
+
+async def test_clock_is_sent(hass, gateway, entry):
+    """The devices get the time, the date and the sun times at startup."""
+    sent = [r[2] for r in gateway.requests if r[0] == protocol.CMD_REPORT]
+    assert sent == [
+        register.raw
+        for register in (
+            Register.TIME,
+            Register.DATE,
+            Register.SUNRISE,
+            Register.SUNSET,
+        )
+    ]
+
+
+async def test_dead_device_does_not_affect_the_others(hass, gateway, entry):
+    """A dead thermostat goes unavailable and is not read at every poll."""
+    gateway.silent.add(OFFICE)
+    coordinator = entry.runtime_data
+    await coordinator.async_refresh()
+    assert hass.states.get(OFFICE_ENTITY).state == "unavailable"
+    assert hass.states.get("light.entree").state == "on"
+
+    gateway.requests.clear()
+    await coordinator.async_refresh()
+    assert {device for _, device, _ in gateway.requests} == {HALL}
+
+    with pytest.raises(HomeAssistantError):
+        await coordinator.async_command(OFFICE, (Register.SETPOINT, b"\x08\x07"))
+
+
+async def test_gateway_down_then_back(hass, gateway, entry):
+    """Everything is unavailable while the gateway is off."""
+    port = gateway.port
+    await gateway.__aexit__()
+    await entry.runtime_data.async_refresh()
+    assert hass.states.get(OFFICE_ENTITY).state == "unavailable"
+    gateway._server = await asyncio.start_server(gateway._serve, "127.0.0.1", port)
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=90))
+    await asyncio.sleep(0.2)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert hass.states.get(OFFICE_ENTITY).state == "auto"
+
+
+async def test_refused_key_starts_reauth(hass, gateway, entry):
+    """Ask to push the button again."""
+    hass.config_entries.async_update_entry(
+        entry, data={**entry.data, "api_key": "00" * 8}
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    (flow,) = hass.config_entries.flow.async_progress()
+    assert flow["step_id"] == "reauth_confirm"
+    gateway.web_button = True
+    flows = hass.config_entries.flow
+    result = await flows.async_configure(flow["flow_id"], {})
+    result = await finish(hass, flows, result)
+    assert result["reason"] == "reauth_successful"
+    assert entry.data["api_key"] == API_KEY
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def test_removing_a_device(hass, gateway, entry):
+    """Its entity and device go away."""
+    subentry_id = next(iter(entry.subentries))
+    hass.config_entries.async_remove_subentry(entry, subentry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert er.async_get(hass).async_get(OFFICE_ENTITY) is None
+    identifiers = [
+        identifier
+        for device in dr.async_entries_for_config_entry(
+            dr.async_get(hass), entry.entry_id
+        )
+        for identifier in device.identifiers
+    ]
+    assert sorted(identifiers) == [(DOMAIN, GATEWAY_ID), (DOMAIN, HALL)]
+
+
+async def test_diagnostics_hide_the_credentials(hass, gateway, entry):
+    """The file can be shared."""
+    result = await async_get_config_entry_diagnostics(hass, entry)
+    assert result["read_ms"]["count"] > 0
+    assert result["devices"][0]["state"]["setpoint"] == 20
+    assert API_KEY not in str(result)
+    assert GATEWAY_ID not in str(result)
+
+
+async def test_scan_finds_only_a_gateway(hass, gateway):
+    """Scan a network made of the local host."""
+    from custom_components.sinope import discovery
+
+    adapter = {
+        "enabled": True,
+        "ipv4": [{"address": "127.0.0.2", "network_prefix": 30}],
+    }
+    real_ping = discovery.ping
+    with (
+        patch.object(discovery.network, "async_get_adapters", return_value=[adapter]),
+        patch.object(discovery, "ping", lambda host: real_ping(host, gateway.port)),
+    ):
+        assert await discovery.async_find_gateways(hass) == ["127.0.0.1"]

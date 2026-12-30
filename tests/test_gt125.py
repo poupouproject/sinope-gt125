@@ -1,7 +1,6 @@
 """Tests of the GT125 library. Run: python3 -m unittest discover -s tests"""
 
 import asyncio
-import importlib.util
 import pathlib
 import sys
 import unittest
@@ -23,14 +22,9 @@ SETPOINT = Register.SETPOINT
 
 
 class ProtocolTest(unittest.TestCase):
-    def test_crc_matches_the_bundled_module(self):
-        spec = importlib.util.spec_from_file_location("old_crc", COMPONENT / "crc8.py")
-        old = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(old)
-        for data in (b"", b"\x55\x00\x02\x00\x12\x00", bytes(range(256))):
-            digest = old.crc8()
-            digest.update(data)
-            self.assertEqual(f"{protocol.crc8(data):02x}", digest.hexdigest())
+    def test_crc(self):
+        self.assertEqual(protocol.crc8(b"123456789"), 0xF4)
+        self.assertEqual(protocol.crc8(protocol.PING_ANSWER), 0)
 
     def test_frames_match_the_existing_integration(self):
         self.assertEqual(protocol.ping_request()[:-1].hex(), "550002001200")
