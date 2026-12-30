@@ -106,6 +106,9 @@ class ClientTest(unittest.IsolatedAsyncioTestCase):
         self.gateway.web_button = True
         self.assertEqual(await pairing, API_KEY)
 
+    async def test_malformed_host(self):
+        self.assertFalse(await gt125.ping("192.168..5"))
+
     async def test_wrong_key(self):
         with self.assertRaises(gt125.AuthenticationFailed):
             async with self.client(api_key="00" * 8).session():

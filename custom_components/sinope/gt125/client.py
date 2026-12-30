@@ -66,7 +66,8 @@ class _Connection:
         try:
             async with asyncio.timeout(timeout):
                 return cls(*await asyncio.open_connection(host, port))
-        except OSError as err:  # includes TimeoutError
+        except (OSError, UnicodeError) as err:
+            # OSError includes TimeoutError; UnicodeError is a malformed host.
             raise GatewayUnreachable(f"Cannot connect to {host}:{port}") from err
 
     async def send(self, frame: bytes) -> None:
