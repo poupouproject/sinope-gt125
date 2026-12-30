@@ -54,7 +54,10 @@ async def gateway():
         ):
             fake.registers[OFFICE, register.raw] = bytes.fromhex(value)
         fake.registers[HALL, Register.INTENSITY.raw] = b"\x32"
-        with patch("custom_components.sinope.config_flow.DEFAULT_PORT", fake.port):
+        with (
+            patch("custom_components.sinope.config_flow.DEFAULT_PORT", fake.port),
+            patch("custom_components.sinope.gt125.client.RETRY_DELAY", 0),
+        ):
             yield fake
 
 
@@ -275,6 +278,17 @@ async def test_gateway_down_then_back(hass, gateway, entry):
     await asyncio.sleep(0.2)
     await hass.async_block_till_done(wait_background_tasks=True)
     assert hass.states.get(OFFICE_ENTITY).state == "auto"
+
+
+async def test_dropped_connection_does_not_affect_the_others(hass, gateway, entry):
+    """One failed connection is not a gateway that is off."""
+    gateway.registers[HALL, Register.INTENSITY.raw] = b"\x00"
+    gateway.refuse = 2
+    gateway.drop.add((OFFICE, Register.ROOM_TEMPERATURE.raw))
+    await entry.runtime_data.async_refresh()
+    assert entry.runtime_data.last_update_success
+    assert hass.states.get(OFFICE_ENTITY).state == "auto"
+    assert hass.states.get("light.entree").state == "off"
 
 
 async def test_refused_key_starts_reauth(hass, gateway, entry):

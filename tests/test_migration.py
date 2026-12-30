@@ -76,7 +76,10 @@ async def gateway():
             (PUMP, Register.CONNECTED_LOAD, "b80b"),
         ):
             fake.registers[device, register.raw] = bytes.fromhex(value)
-        with patch("custom_components.sinope.config_flow.DEFAULT_PORT", fake.port):
+        with (
+            patch("custom_components.sinope.config_flow.DEFAULT_PORT", fake.port),
+            patch("custom_components.sinope.gt125.client.RETRY_DELAY", 0),
+        ):
             yield fake
 
 

@@ -30,6 +30,8 @@ class FakeGateway:
         self.registers = {}  # (device hex, register bytes) -> value
         self.silent = set()  # the gateway reports status fc
         self.mute = set()  # nothing at all comes back
+        self.refuse = 0  # close this many connections at once
+        self.drop = set()  # (device hex, register bytes) that end the connection
         self.web_button = False
         self.before_answer = []  # frames sent just before the next answer
         self.link_device = None  # device announced right after login
@@ -56,6 +58,10 @@ class FakeGateway:
                 await asyncio.sleep(0)
 
     async def _serve(self, reader, writer):
+        if self.refuse:
+            self.refuse -= 1
+            writer.close()
+            return
         self.connected += 1
         self.max_connected = max(self.max_connected, self.connected)
         try:
@@ -70,6 +76,8 @@ class FakeGateway:
                     pinged |= frame[4:6] == protocol.CMD_PING
                     if frame[4:6] == protocol.CMD_KEY and not pinged:
                         return  # openHAB: a ping must come first
+                    if (frame[17:21].hex(), frame[22:26]) in self.drop:
+                        return
                     if reply := self._handle(frame):
                         await self._send(writer, reply)
         except ConnectionError:

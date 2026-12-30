@@ -38,6 +38,7 @@ from .const import (
 )
 from .gt125 import (
     AuthenticationFailed,
+    ConnectionLost,
     DeviceError,
     DeviceNotResponding,
     GatewayUnreachable,
@@ -179,7 +180,11 @@ class SinopeCoordinator(DataUpdateCoordinator[dict[str, DeviceState]]):
                     continue
                 # One session per device, so that commands can slip in between.
                 async with self.client.session() as session:
-                    await self._async_read_device(session, subentry)
+                    try:
+                        await self._async_read_device(session, subentry)
+                    except ConnectionLost as err:
+                        # The next device gets a new connection.
+                        _LOGGER.debug("Reading %s: %s", device_id, err)
                 self.async_update_listeners()
         except AuthenticationFailed as err:
             raise ConfigEntryAuthFailed(str(err)) from err
@@ -284,7 +289,7 @@ class SinopeCoordinator(DataUpdateCoordinator[dict[str, DeviceState]]):
             return
         try:
             await self._async_report_outdoor(temperature)
-        except DeviceError as err:
+        except (DeviceError, ConnectionLost) as err:
             _LOGGER.warning("The outdoor temperature could not be sent: %s", err)
         else:
             self._outdoor_sent = time.monotonic()
@@ -309,7 +314,7 @@ class SinopeCoordinator(DataUpdateCoordinator[dict[str, DeviceState]]):
     async def _async_send_clock(self) -> None:
         try:
             await self._async_report_clock()
-        except DeviceError as err:
+        except (DeviceError, ConnectionLost) as err:
             _LOGGER.warning("The time could not be sent to the devices: %s", err)
 
     async def async_send_clock_now(self) -> None:

@@ -15,6 +15,9 @@ _LOGGER = logging.getLogger(__name__)
 
 CONNECT_TIMEOUT = 5.0
 LOGIN_TIMEOUT = 5.0
+# The gateway sometimes refuses a connection, for example while it is busy.
+CONNECT_ATTEMPTS = 3
+RETRY_DELAY = 2.0
 # When a device stays silent, the gateway itself gives up after about 11 s.
 ANSWER_TIMEOUT = 15.0
 
@@ -25,6 +28,10 @@ class GT125Error(Exception):
 
 class GatewayUnreachable(GT125Error):
     """The gateway can't be reached or dropped the connection."""
+
+
+class ConnectionLost(GatewayUnreachable):
+    """An open connection was dropped; a new one may work."""
 
 
 class AuthenticationFailed(GT125Error):
@@ -75,7 +82,7 @@ class _Connection:
             self._writer.write(frame)
             await self._writer.drain()
         except OSError as err:
-            raise GatewayUnreachable("Connection lost while sending") from err
+            raise ConnectionLost("Connection lost while sending") from err
 
     async def receive(self) -> bytes:
         """Return the next valid frame. Safe to cancel: no byte is lost."""
@@ -86,9 +93,9 @@ class _Connection:
             try:
                 data = await self._reader.read(1024)
             except OSError as err:
-                raise GatewayUnreachable("Connection lost while reading") from err
+                raise ConnectionLost("Connection lost while reading") from err
             if not data:
-                raise GatewayUnreachable("The gateway closed the connection")
+                raise ConnectionLost("The gateway closed the connection")
             self._buffer += data
 
     async def close(self) -> None:
@@ -284,15 +291,38 @@ class GT125Client:
     async def session(self) -> AsyncIterator[Session]:
         """Connect, log in and yield a session for one or more requests.
 
-        Keep it short: every other request waits until it closes.
+        Keep it short: every other request waits until it closes. Connecting
+        is tried a few times, since nothing has been written yet. Once the
+        session is open, a dropped connection raises ConnectionLost.
         """
         async with self._lock:
-            connection = await _Connection.open(self.host, self.port, CONNECT_TIMEOUT)
+            connection = await self._connect()
             try:
-                await self._log_in(connection)
                 yield Session(connection, self._answer_timeout, self._on_push)
             finally:
                 await connection.close()
+
+    async def _connect(self) -> _Connection:
+        """Return a logged-in connection."""
+        attempt = 1
+        while True:
+            try:
+                return await self._connect_once()
+            except GatewayUnreachable as err:
+                if attempt >= CONNECT_ATTEMPTS:
+                    raise GatewayUnreachable(str(err)) from err
+                _LOGGER.debug("Connection attempt %s failed: %s", attempt, err)
+            attempt += 1
+            await asyncio.sleep(RETRY_DELAY)
+
+    async def _connect_once(self) -> _Connection:
+        connection = await _Connection.open(self.host, self.port, CONNECT_TIMEOUT)
+        try:
+            await self._log_in(connection)
+        except BaseException:
+            await connection.close()
+            raise
+        return connection
 
     async def _log_in(self, connection: _Connection) -> None:
         await connection.send(self._login)

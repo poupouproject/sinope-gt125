@@ -5,6 +5,7 @@ import pathlib
 import sys
 import unittest
 from datetime import datetime
+from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 COMPONENT = pathlib.Path(__file__).parents[1] / "custom_components" / "sinope"
@@ -76,6 +77,9 @@ class ClientTest(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.gateway = await FakeGateway().__aenter__()
         self.addAsyncCleanup(self.gateway.__aexit__)
+        no_delay = patch("gt125.client.RETRY_DELAY", 0)
+        no_delay.start()
+        self.addCleanup(no_delay.stop)
         self.gateway.registers = {
             (DEVICE, SETPOINT.raw): b"\xd0\x07",
             (OTHER, SETPOINT.raw): b"\x34\x08",
@@ -108,6 +112,24 @@ class ClientTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_malformed_host(self):
         self.assertFalse(await gt125.ping("192.168..5"))
+
+    async def test_connection_is_tried_again(self):
+        self.gateway.refuse = 2
+        async with self.client().session() as session:
+            self.assertEqual(await session.read(DEVICE, SETPOINT), b"\xd0\x07")
+        self.gateway.refuse = 3
+        with self.assertRaises(gt125.GatewayUnreachable) as caught:
+            async with self.client().session():
+                self.fail("logged in")
+        self.assertNotIsInstance(caught.exception, gt125.ConnectionLost)
+        self.assertEqual(self.gateway.refuse, 0)
+
+    async def test_dropped_connection(self):
+        self.gateway.drop.add((DEVICE, SETPOINT.raw))
+        with self.assertRaises(gt125.ConnectionLost):
+            async with self.client().session() as session:
+                await session.write(DEVICE, SETPOINT, b"\x00\x00")
+        self.assertEqual(self.gateway.logins, 1)  # A write is never repeated.
 
     async def test_wrong_key(self):
         with self.assertRaises(gt125.AuthenticationFailed):

@@ -5,6 +5,7 @@ It has no dependency on Home Assistant, so it can move to its own package.
 
 from .client import (
     AuthenticationFailed,
+    ConnectionLost,
     DeviceError,
     DeviceNotResponding,
     GatewayBusy,
@@ -21,6 +22,7 @@ from .protocol import DataAnswer, FrameError, Register, TemperatureFault
 
 __all__ = [
     "AuthenticationFailed",
+    "ConnectionLost",
     "DataAnswer",
     "DeviceError",
     "DeviceNotResponding",
