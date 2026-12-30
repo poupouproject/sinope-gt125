@@ -22,7 +22,8 @@ simulée, pas encore avec une vraie. Le projet d'origine est
    *Sinopé GT125*. L'adresse est déjà remplie si la passerelle est trouvée.
 4. Entrer l'ID inscrit au dos du GT125, valider, puis appuyer sur son bouton WEB.
 5. Sur la page de l'intégration, choisir *Ajouter un appareil*, appuyer sur les
-   deux boutons du thermostat et le nommer. Répéter pour chaque appareil.
+   deux boutons du thermostat et le nommer. Répéter pour chaque appareil. Un
+   thermostat est reconnu, et sa température aide à savoir lequel c'est.
 
 ## Sur la page de chaque appareil
 
@@ -31,6 +32,9 @@ Un réglage apparaît quand l'appareil a répondu, habituellement en quelques mi
 - **Thermostat :** consigne, mode, absence, consignes minimale, maximale et
   d'absence, préchauffage anticipé, verrouillage, rétroéclairage, deuxième affichage,
   unité, format de l'heure, intensité du chauffage et puissance raccordée.
+  Certains, comme le Ouellet OTH3600-GA-GT, ne connaissent pas leur puissance : l'entrer
+  dans *Puissance raccordée à utiliser* pour obtenir la *Puissance estimée*. Pour
+  l'énergie en kWh, ajouter l'entrée *Intégrale* de Home Assistant sur ce capteur.
 - **Interrupteur, gradateur :** marche/arrêt, intensité, verrouillage, minuterie.
 - **Contrôleur de charge :** marche/arrêt, puissance, puissance raccordée,
   verrouillage, minuterie.

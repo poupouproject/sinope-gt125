@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any
 
 import voluptuous as vol
@@ -18,7 +20,14 @@ from homeassistant.config_entries import (
     OptionsFlow,
     SubentryFlowResult,
 )
-from homeassistant.const import CONF_API_KEY, CONF_HOST, CONF_NAME, CONF_PORT, CONF_TYPE
+from homeassistant.const import (
+    CONF_API_KEY,
+    CONF_HOST,
+    CONF_NAME,
+    CONF_PORT,
+    CONF_TYPE,
+    UnitOfTemperature,
+)
 from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import selector
@@ -33,21 +42,37 @@ from .const import (
     DEVICE_TYPES,
     DOMAIN,
     SUBENTRY_DEVICE,
+    TYPE_LOAD_CONTROLLER,
     TYPE_THERMOSTAT,
 )
 from .discovery import async_find_gateways
 from .gt125 import (
+    ConnectionLost,
     FrameError,
     GT125Client,
     GT125Error,
     Register,
+    Session,
+    TemperatureFault,
     ping,
     request_api_key,
 )
 from .gt125.protocol import DEFAULT_PORT, normalize_gateway_id
-from .registers import SETTING_NAMES
+from .registers import SETTING_NAMES, decode
+
+_LOGGER = logging.getLogger(__name__)
 
 BUTTON_TIMEOUT = 60
+
+
+@dataclass
+class DetectedDevice:
+    """A device whose buttons were pushed, and what it said of itself."""
+
+    device_id: str
+    type: str | None = None
+    room_temperature: float | None = None
+    setpoint: float | None = None
 
 
 class SinopeConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -270,9 +295,10 @@ class DeviceSubentryFlow(ConfigSubentryFlow):
 
     def __init__(self) -> None:
         """Start with no device."""
-        self._waiting: asyncio.Task[str] | None = None
+        self._waiting: asyncio.Task[DetectedDevice] | None = None
         self._opening: asyncio.Task[bool] | None = None
         self._device_id: str | None = None
+        self._detected: DetectedDevice | None = None
         self._not_copied: list[Register] = []
 
     async def async_step_user(
@@ -320,7 +346,8 @@ class DeviceSubentryFlow(ConfigSubentryFlow):
                 progress_task=self._waiting,
             )
         try:
-            self._device_id = self._waiting.result()
+            self._detected = self._waiting.result()
+            self._device_id = self._detected.device_id
         except (GT125Error, TimeoutError):
             return self.async_show_progress_done(next_step_id="wait_failed")
         finally:
@@ -346,7 +373,7 @@ class DeviceSubentryFlow(ConfigSubentryFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
         """Name the device."""
-        assert self._device_id
+        assert self._device_id and self._detected
         if any(
             subentry.unique_id == self._device_id
             for subentry in self._get_entry().subentries.values()
@@ -363,13 +390,14 @@ class DeviceSubentryFlow(ConfigSubentryFlow):
                 },
                 unique_id=self._device_id,
             )
+        detected = self._detected
         return self.async_show_form(
             step_id="details",
             data_schema=vol.Schema(
                 {
                     vol.Required(CONF_NAME): str,
                     vol.Required(
-                        CONF_TYPE, default=TYPE_THERMOSTAT
+                        CONF_TYPE, default=detected.type or vol.UNDEFINED
                     ): selector.SelectSelector(
                         selector.SelectSelectorConfig(
                             options=DEVICE_TYPES, translation_key="device_type"
@@ -377,8 +405,20 @@ class DeviceSubentryFlow(ConfigSubentryFlow):
                     ),
                 }
             ),
-            description_placeholders={"device_id": self._device_id},
+            description_placeholders={
+                "device_id": self._device_id,
+                "room_temperature": self._temperature(detected.room_temperature),
+                "setpoint": self._temperature(detected.setpoint),
+            },
         )
+
+    def _temperature(self, celsius: float | None) -> str:
+        """Return a temperature in the unit of the user."""
+        if celsius is None:
+            return "—"
+        units = self.hass.config.units
+        value = units.temperature(celsius, UnitOfTemperature.CELSIUS)
+        return f"{value:.1f} {units.temperature_unit}"
 
     async def async_step_replace(
         self, user_input: dict[str, Any] | None = None
@@ -443,11 +483,49 @@ class DeviceSubentryFlow(ConfigSubentryFlow):
         )
 
 
-async def _wait_for_device(client: GT125Client, opened: asyncio.Event) -> str:
-    """Return the ID of the next device; tell when a push will be heard."""
+async def _wait_for_device(
+    client: GT125Client, opened: asyncio.Event
+) -> DetectedDevice:
+    """Return the next device; tell when a push will be heard."""
     try:
         async with client.session() as session:
             opened.set()
-            return await session.wait_for_device(BUTTON_TIMEOUT)
+            device_id = await session.wait_for_device(BUTTON_TIMEOUT)
+            return await _identify(session, device_id)
     finally:
         opened.set()  # Also after an error, so that the dialog goes on.
+
+
+async def _identify(session: Session, device_id: str) -> DetectedDevice:
+    """Guess the type from what the device answers.
+
+    Its ID is enough to add it: an error here only leaves the type to the user.
+    """
+    detected = DetectedDevice(device_id)
+    try:
+        detected.room_temperature = await _read(
+            session, device_id, Register.ROOM_TEMPERATURE
+        )
+        detected.type = TYPE_THERMOSTAT
+        detected.setpoint = await _read(session, device_id, Register.SETPOINT)
+    except ConnectionLost:
+        return detected
+    except (GT125Error, ValueError) as err:
+        _LOGGER.debug("Identifying %s: %s", device_id, err)
+    if detected.type is None:
+        try:
+            # Lights have no such measurement. Nothing tells them from dimmers.
+            await _read(session, device_id, Register.POWER)
+            detected.type = TYPE_LOAD_CONTROLLER
+        except (GT125Error, ValueError) as err:
+            _LOGGER.debug("Identifying %s: %s", device_id, err)
+    return detected
+
+
+async def _read(session: Session, device_id: str, register: Register) -> float | None:
+    """Return a value, or None for a fault code: the device has the register."""
+    raw = await session.read(device_id, register)
+    try:
+        return decode(register, raw)
+    except TemperatureFault:
+        return None

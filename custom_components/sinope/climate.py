@@ -101,7 +101,7 @@ class SinopeThermostat(SinopeEntity, ClimateEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return the attributes that the templates of version 1 may use."""
         level = self._value(Register.HEAT_LEVEL)
-        load = self._value(Register.CONNECTED_LOAD)
+        load = self._load()
         display = self._value(Register.SECOND_DISPLAY)
         backlight = self._value(Register.BACKLIGHT_IDLE)
         return {

@@ -59,7 +59,7 @@
         },
         "details": {
           "title": "Appareil détecté",
-          "description": "ID : {device_id}",
+          "description": "ID : {device_id}\n\nTempérature : {room_temperature}\n\nConsigne : {setpoint}",
           "data": {
             "name": "Nom",
             "type": "Type"
@@ -158,6 +158,9 @@
       },
       "timer": {
         "name": "Minuterie"
+      },
+      "entered_load": {
+        "name": "Puissance raccordée à utiliser"
       }
     },
     "select": {
@@ -193,6 +196,9 @@
     "sensor": {
       "heat_level": {
         "name": "Intensité du chauffage"
+      },
+      "estimated_power": {
+        "name": "Puissance estimée"
       },
       "connected_load": {
         "name": "Puissance raccordée"
