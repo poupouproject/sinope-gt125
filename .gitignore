@@ -104,3 +104,6 @@ ENV/
 LICENSE
 *.code-workspace
 .vscode/
+
+# Notes affichées par Home Assistant
+!/CHANGELOG.md
