@@ -54,7 +54,7 @@
       "step": {
         "wait_failed": {
           "title": "Aucun appareil détecté",
-          "description": "Valide pour réessayer, puis appuie sur les deux boutons de l'appareil en même temps."
+          "description": "Valide pour réessayer, puis appuie sur les deux boutons de l'appareil en même temps quand on te le demande."
         },
         "details": {
           "title": "Appareil détecté",
@@ -70,7 +70,7 @@
         },
         "reconfigure": {
           "title": "Remplacer {name}",
-          "description": "Le nouvel appareil prend la place de l'ancien : son nom, ses entités et tes automatisations restent. Après avoir validé, tu auras 60 secondes pour appuyer sur les deux boutons du nouvel appareil."
+          "description": "Le nouvel appareil prend la place de l'ancien : son nom, ses entités et tes automatisations restent. Après avoir validé, attends qu'on te demande d'appuyer sur les deux boutons du nouvel appareil."
         },
         "replace": {
           "title": "Remplacer {name}",
@@ -84,6 +84,7 @@
         }
       },
       "progress": {
+        "connect": "Connexion au GT125. N'appuie sur aucun bouton pour l'instant.",
         "wait": "Dans les 60 secondes, appuie sur les deux boutons de l'appareil en même temps. Pour un contrôleur de charge, appuie sur le voyant bleu du haut."
       },
       "abort": {

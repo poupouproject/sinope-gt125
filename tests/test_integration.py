@@ -155,6 +155,35 @@ async def test_pair_then_add_a_device(hass, gateway):
     assert result["reason"] == "already_configured"
 
 
+async def test_buttons_are_asked_for_only_when_listening(hass, gateway, entry):
+    """A push made during a poll would be missed."""
+    devices = hass.config_entries.subentries
+    client = entry.runtime_data.client
+    async with client.session():
+        result = await devices.async_init(
+            (entry.entry_id, "device"), context={"source": "user"}
+        )
+        assert result["progress_action"] == "connect"
+        await asyncio.sleep(0.05)
+        (flow,) = devices.async_progress()
+        assert devices.async_get(flow["flow_id"])["step_id"] == "wait"
+        assert client._lock.locked()
+    await asyncio.sleep(0.1)
+    result = await devices.async_configure(result["flow_id"])
+    assert result["progress_action"] == "wait"
+    devices.async_abort(result["flow_id"])
+
+    # Closing the dialog while it is still connecting also gives up its turn.
+    async with client.session():
+        result = await devices.async_init(
+            (entry.entry_id, "device"), context={"source": "user"}
+        )
+        devices.async_abort(result["flow_id"])
+    async with asyncio.timeout(3):
+        async with client.session():
+            pass
+
+
 async def test_closing_the_dialog_frees_the_gateway(hass, gateway, entry):
     """A cancelled detection must not block the gateway."""
     devices = hass.config_entries.subentries

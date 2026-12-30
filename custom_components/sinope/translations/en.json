@@ -54,7 +54,7 @@
       "step": {
         "wait_failed": {
           "title": "No device detected",
-          "description": "Submit to try again, then push both buttons of the device at the same time."
+          "description": "Submit to try again, then push both buttons of the device at the same time when you are asked to."
         },
         "details": {
           "title": "Device detected",
@@ -70,7 +70,7 @@
         },
         "reconfigure": {
           "title": "Replace {name}",
-          "description": "The new device takes the place of the old one: its name, its entities and your automations stay. After you submit, you have 60 seconds to push both buttons of the new device."
+          "description": "The new device takes the place of the old one: its name, its entities and your automations stay. After you submit, wait until you are asked to push both buttons of the new device."
         },
         "replace": {
           "title": "Replace {name}",
@@ -84,6 +84,7 @@
         }
       },
       "progress": {
+        "connect": "Connecting to the GT125. Do not push any button yet.",
         "wait": "Within 60 seconds, push both buttons of the device at the same time. For a load controller, push the top blue light."
       },
       "abort": {

@@ -263,6 +263,7 @@ class DeviceSubentryFlow(ConfigSubentryFlow):
     def __init__(self) -> None:
         """Start with no device."""
         self._waiting: asyncio.Task[str] | None = None
+        self._opening: asyncio.Task[bool] | None = None
         self._device_id: str | None = None
         self._not_copied: list[Register] = []
 
@@ -291,9 +292,18 @@ class DeviceSubentryFlow(ConfigSubentryFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
         """Wait for a device to announce itself."""
-        if self._waiting is None:
+        if self._waiting is None or self._opening is None:
+            opened = asyncio.Event()
             self._waiting = self.hass.async_create_task(
-                _wait_for_device(self._get_entry().runtime_data.client)
+                _wait_for_device(self._get_entry().runtime_data.client, opened)
+            )
+            self._opening = self.hass.async_create_task(opened.wait())
+        if not self._opening.done():
+            # A push is missed until the session is open: do not ask for it yet.
+            return self.async_show_progress(
+                step_id="wait",
+                progress_action="connect",
+                progress_task=self._opening,
             )
         if not self._waiting.done():
             return self.async_show_progress(
@@ -308,6 +318,13 @@ class DeviceSubentryFlow(ConfigSubentryFlow):
         finally:
             self._waiting = None
         return self.async_show_progress_done(next_step_id="details")
+
+    @callback
+    def async_remove(self) -> None:
+        """Free the gateway when the dialog is closed."""
+        for task in (self._waiting, self._opening):
+            if task:
+                task.cancel()
 
     async def async_step_wait_failed(
         self, user_input: dict[str, Any] | None = None
@@ -418,6 +435,11 @@ class DeviceSubentryFlow(ConfigSubentryFlow):
         )
 
 
-async def _wait_for_device(client: GT125Client) -> str:
-    async with client.session() as session:
-        return await session.wait_for_device(BUTTON_TIMEOUT)
+async def _wait_for_device(client: GT125Client, opened: asyncio.Event) -> str:
+    """Return the ID of the next device; tell when a push will be heard."""
+    try:
+        async with client.session() as session:
+            opened.set()
+            return await session.wait_for_device(BUTTON_TIMEOUT)
+    finally:
+        opened.set()  # Also after an error, so that the dialog goes on.
