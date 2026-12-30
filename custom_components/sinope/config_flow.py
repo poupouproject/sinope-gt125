@@ -22,6 +22,7 @@ from homeassistant.const import CONF_API_KEY, CONF_HOST, CONF_NAME, CONF_PORT, C
 from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import selector
+from homeassistant.helpers.translation import async_get_translations
 
 from .const import (
     CONF_DEVICE_ID,
@@ -35,8 +36,16 @@ from .const import (
     TYPE_THERMOSTAT,
 )
 from .discovery import async_find_gateways
-from .gt125 import FrameError, GT125Client, GT125Error, ping, request_api_key
+from .gt125 import (
+    FrameError,
+    GT125Client,
+    GT125Error,
+    Register,
+    ping,
+    request_api_key,
+)
 from .gt125.protocol import DEFAULT_PORT, normalize_gateway_id
+from .registers import SETTING_NAMES
 
 BUTTON_TIMEOUT = 60
 
@@ -247,6 +256,7 @@ class DeviceSubentryFlow(ConfigSubentryFlow):
         """Start with no device."""
         self._waiting: asyncio.Task[str] | None = None
         self._device_id: str | None = None
+        self._not_copied: list[Register] = []
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -351,10 +361,20 @@ class DeviceSubentryFlow(ConfigSubentryFlow):
         if user_input is not None:
             try:
                 if settings and user_input[CONF_RESTORE]:
-                    await entry.runtime_data.async_command(self._device_id, settings)
+                    # On another try, only what is still missing is written.
+                    self._not_copied = await entry.runtime_data.async_copy_settings(
+                        self._device_id,
+                        {
+                            register: value
+                            for register, value in settings.items()
+                            if not self._not_copied or register in self._not_copied
+                        },
+                    )
+                    if self._not_copied:
+                        errors["base"] = "restore_incomplete"
             except HomeAssistantError:
                 errors["base"] = "restore_failed"
-            else:
+            if not errors:
                 return self.async_update_and_abort(
                     entry,
                     subentry,
@@ -372,7 +392,21 @@ class DeviceSubentryFlow(ConfigSubentryFlow):
                 "device_id": self._device_id,
                 "name": subentry.title,
                 "count": str(len(settings)),
+                "not_copied": await self._async_names(self._not_copied),
             },
+        )
+
+    async def _async_names(self, registers: list[Register]) -> str:
+        """Return the names of these settings as shown in the interface."""
+        names = await async_get_translations(
+            self.hass, self.hass.config.language, "entity", {DOMAIN}
+        )
+        return ", ".join(
+            names.get(
+                f"component.{DOMAIN}.entity.{SETTING_NAMES[register]}.name",
+                register.name,
+            )
+            for register in registers
         )
 
 

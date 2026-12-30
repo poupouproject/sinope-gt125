@@ -641,6 +641,33 @@ async def test_replacing_a_dimmer_keeps_its_timer(hass, gateway, entry):
     await hass.async_block_till_done(wait_background_tasks=True)
 
 
+async def test_replacement_that_lacks_a_setting(hass, gateway, entry):
+    """Copy the other settings and name the one that is missing."""
+    new = "aabb0100"
+    await poll(hass, entry)
+    for (device, register), value in list(gateway.registers.items()):
+        if device == OFFICE and register != Register.EARLY_START.raw:
+            gateway.registers[new, register] = value
+    gateway.registers[new, Register.KEYPAD_LOCK.raw] = b"\x01"
+    result = await start_replacement(hass, gateway, entry, "Bureau", new)
+    flows = hass.config_entries.subentries
+    result = await flows.async_configure(result["flow_id"], {"restore": True})
+    assert result["errors"] == {"base": "restore_incomplete"}
+    assert result["description_placeholders"]["not_copied"] == "Early start"
+    # The last setting comes after the one that failed.
+    assert gateway.registers[new, Register.KEYPAD_LOCK.raw] == b"\x00"
+
+    gateway.requests.clear()
+    result = await flows.async_configure(result["flow_id"], {"restore": True})
+    assert result["errors"] == {"base": "restore_incomplete"}
+    written = [r[2] for r in gateway.requests if r[0] == protocol.CMD_WRITE]
+    assert written == [Register.EARLY_START.raw]
+
+    result = await flows.async_configure(result["flow_id"], {"restore": False})
+    assert result["reason"] == "replaced"
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
 async def test_settings_survive_a_restart(hass_storage, hass, gateway, entry):
     """A thermostat that dies while Home Assistant is off can be replaced."""
     await poll(hass, entry)

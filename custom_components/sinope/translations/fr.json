@@ -92,7 +92,8 @@
         "replaced": "L'appareil est remplacé."
       },
       "error": {
-        "restore_failed": "Les réglages n'ont pas tous été copiés. Réessaie, ou décoche la copie."
+        "restore_failed": "Les réglages n'ont pas pu être copiés. Réessaie, ou décoche la copie.",
+        "restore_incomplete": "Ces réglages n'ont pas été copiés : {not_copied}. Les autres l'ont été. Réessaie, ou décoche la copie pour terminer sans eux."
       }
     }
   },

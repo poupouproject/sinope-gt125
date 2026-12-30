@@ -34,6 +34,20 @@ _THERMOSTAT_SETTINGS = (
 )
 _OTHER_SETTINGS = (Register.KEYPAD_LOCK, Register.TIMER)
 
+# Where the name of each saved setting is in the translations.
+SETTING_NAMES = {
+    Register.SETPOINT_MIN: "number.setpoint_min",
+    Register.SETPOINT_MAX: "number.setpoint_max",
+    Register.SETPOINT_AWAY: "number.setpoint_away",
+    Register.EARLY_START: "switch.early_start",
+    Register.BACKLIGHT_IDLE: "select.backlight",
+    Register.SECOND_DISPLAY: "select.second_display",
+    Register.TEMPERATURE_FORMAT: "select.temperature_format",
+    Register.TIME_FORMAT: "select.time_format",
+    Register.KEYPAD_LOCK: "switch.keypad_lock",
+    Register.TIMER: "number.timer",
+}
+
 
 def decode(register: Register, raw: bytes) -> float:
     """Decode the value of a register."""

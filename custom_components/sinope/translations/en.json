@@ -92,7 +92,8 @@
         "replaced": "The device was replaced."
       },
       "error": {
-        "restore_failed": "Not all settings were copied. Try again, or clear the copy option."
+        "restore_failed": "The settings could not be copied. Try again, or clear the copy option.",
+        "restore_incomplete": "These settings were not copied: {not_copied}. The others were. Try again, or clear the copy option to finish without them."
       }
     }
   },

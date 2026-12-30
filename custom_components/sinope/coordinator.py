@@ -453,6 +453,24 @@ class SinopeCoordinator(DataUpdateCoordinator[dict[str, DeviceState]]):
                 await self._async_read_back(session, device_id, set(writes))
         self.async_update_listeners()
 
+    async def async_copy_settings(
+        self, device_id: str, settings: Mapping[Register, float]
+    ) -> list[Register]:
+        """Write settings in a new device; return those it did not accept."""
+        failed = []
+        with _command_errors():
+            async with self.client.session() as session:
+                for register, value in settings.items():
+                    try:
+                        await session.write(
+                            device_id, register, encode(register, value)
+                        )
+                    except DeviceError as err:
+                        # Its model may lack this one: go on with the others.
+                        _LOGGER.warning("%s was not copied: %s", register.name, err)
+                        failed.append(register)
+        return failed
+
     async def _async_read_back(
         self,
         session: Session,
