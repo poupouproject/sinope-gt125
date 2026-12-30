@@ -15,7 +15,7 @@
       },
       "pair_failed": {
         "title": "Aucune clé reçue",
-        "description": "Vérifie l'ID au dos du GT125, valide, puis appuie sur le bouton WEB."
+        "description": "Valide, puis appuie sur le bouton WEB du GT125 dans les 60 secondes."
       },
       "reauth_confirm": {
         "title": "Reconnecter le GT125",
@@ -35,6 +35,7 @@
       "pair": "Appuie maintenant sur le bouton WEB du GT125."
     },
     "error": {
+      "pairing_failed": "Aucune clé reçue. Vérifie l'ID au dos du GT125, valide, puis appuie sur le bouton WEB.",
       "cannot_connect": "Aucun GT125 ne répond à cette adresse.",
       "invalid_gateway_id": "L'ID doit avoir 16 caractères, de 0 à 9 et de A à F."
     },

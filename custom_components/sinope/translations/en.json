@@ -15,7 +15,7 @@
       },
       "pair_failed": {
         "title": "No key received",
-        "description": "Check the ID on the back of the GT125, submit, then push the WEB button."
+        "description": "Submit, then push the WEB button of the GT125 within 60 seconds."
       },
       "reauth_confirm": {
         "title": "Reconnect the GT125",
@@ -35,6 +35,7 @@
       "pair": "Push the WEB button on the GT125 now."
     },
     "error": {
+      "pairing_failed": "No key received. Check the ID on the back of the GT125, submit, then push the WEB button.",
       "cannot_connect": "No GT125 answers at this address.",
       "invalid_gateway_id": "The ID must have 16 characters, 0 to 9 and A to F."
     },

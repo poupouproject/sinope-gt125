@@ -198,7 +198,7 @@ async def test_closing_the_dialog_frees_the_gateway(hass, gateway, entry):
 
 
 async def test_failed_pairing_can_be_retried(hass, gateway):
-    """Offer another try when the button was not pushed."""
+    """Let the user correct the ID after a failed pairing."""
     flows = hass.config_entries.flow
     with (
         patch(
@@ -208,14 +208,22 @@ async def test_failed_pairing_can_be_retried(hass, gateway):
     ):
         result = await flows.async_init(DOMAIN, context={"source": "user"})
         result = await flows.async_configure(
-            result["flow_id"], {"host": "127.0.0.1", "gateway_id": GATEWAY_ID}
+            result["flow_id"], {"host": "127.0.0.1", "gateway_id": "ff" * 8}
         )
         result = await finish(hass, flows, result)
-        assert result["step_id"] == "pair_failed"
+        assert result["step_id"] == "user"
+        assert result["errors"] == {"base": "pairing_failed"}
+        assert [
+            field.description["suggested_value"]
+            for field in result["data_schema"].schema
+        ] == ["127.0.0.1", "ff" * 8]
     gateway.web_button = True
-    result = await flows.async_configure(result["flow_id"], {})
+    result = await flows.async_configure(
+        result["flow_id"], {"host": "127.0.0.1", "gateway_id": GATEWAY_ID}
+    )
     result = await finish(hass, flows, result)
     assert result["type"] == "create_entry"
+    assert result["result"].unique_id == GATEWAY_ID
 
 
 async def test_changing_the_address_waits_its_turn(hass, gateway, entry):
@@ -392,8 +400,12 @@ async def test_refused_key_starts_reauth(hass, gateway, entry):
     await hass.async_block_till_done(wait_background_tasks=True)
     (flow,) = hass.config_entries.flow.async_progress()
     assert flow["step_id"] == "reauth_confirm"
-    gateway.web_button = True
     flows = hass.config_entries.flow
+    with patch("custom_components.sinope.config_flow.BUTTON_TIMEOUT", 0.1):
+        result = await flows.async_configure(flow["flow_id"], {})
+        result = await finish(hass, flows, result)
+    assert result["step_id"] == "pair_failed"
+    gateway.web_button = True
     result = await flows.async_configure(flow["flow_id"], {})
     result = await finish(hass, flows, result)
     assert result["reason"] == "reauth_successful"

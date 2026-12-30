@@ -61,6 +61,7 @@ class SinopeConfigFlow(ConfigFlow, domain=DOMAIN):
         self._found: str | None = None
         self._scanned = False
         self._pairing: asyncio.Task[str] | None = None
+        self._pairing_failed = False
 
     @classmethod
     @callback
@@ -107,7 +108,11 @@ class SinopeConfigFlow(ConfigFlow, domain=DOMAIN):
                 ),
                 None,
             )
-        suggested = user_input or {CONF_HOST: self._found}
+        if self._pairing_failed:
+            # The ID may be wrong: let the user correct it.
+            self._pairing_failed = False
+            errors["base"] = "pairing_failed"
+        suggested = user_input or {CONF_HOST: self._found} | self._data
         return self.async_show_form(
             step_id="user",
             data_schema=self.add_suggested_values_to_schema(
@@ -157,7 +162,10 @@ class SinopeConfigFlow(ConfigFlow, domain=DOMAIN):
         try:
             self._data[CONF_API_KEY] = self._pairing.result()
         except GT125Error:
-            return self.async_show_progress_done(next_step_id="pair_failed")
+            if self.source == SOURCE_REAUTH:
+                return self.async_show_progress_done(next_step_id="pair_failed")
+            self._pairing_failed = True
+            return self.async_show_progress_done(next_step_id="user")
         finally:
             self._pairing = None
         return self.async_show_progress_done(next_step_id="finish")
@@ -165,7 +173,7 @@ class SinopeConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_pair_failed(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Offer another try."""
+        """Offer another try to reconnect; the ID is already known."""
         if user_input is not None:
             return await self.async_step_pair()
         return self.async_show_form(step_id="pair_failed")
