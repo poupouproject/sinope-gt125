@@ -38,11 +38,11 @@ Un réglage apparaît quand l'appareil a répondu, habituellement en quelques mi
 Pour voir la température extérieure sur les thermostats, choisir sa source avec
 *Configurer* sur la page de l'intégration, puis régler le deuxième affichage.
 
-## Remplacer un thermostat brisé
+## Remplacer un appareil brisé
 
 Les réglages sont sauvegardés à mesure qu'ils sont lus. Dans le menu de l'appareil,
-choisir *Remplacer l'appareil* : le nouveau thermostat reçoit les réglages sauvegardés
-et garde les mêmes entités. L'horaire n'est pas inclus.
+choisir *Remplacer l'appareil* : le nouvel appareil reçoit les réglages sauvegardés et
+garde les mêmes entités. L'horaire d'un thermostat n'est pas inclus.
 
 ## En provenance de la version 1
 

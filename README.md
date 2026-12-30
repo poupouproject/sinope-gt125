@@ -36,11 +36,11 @@ A setting appears once the device has answered for it, usually within a few minu
 To show the outdoor temperature on the thermostats, choose its source with
 *Configure* on the integration page, then set the second display.
 
-## Replacing a broken thermostat
+## Replacing a broken device
 
 The settings are saved as they are read. In the menu of the device, choose *Replace
-device*: the new thermostat gets the saved settings and keeps the same entities. The
-schedule is not included.
+device*: the new device gets the saved settings and keeps the same entities. The
+schedule of a thermostat is not included.
 
 ## Coming from version 1
 

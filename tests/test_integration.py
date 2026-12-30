@@ -600,6 +600,47 @@ async def test_replacing_a_dead_thermostat(hass, gateway, entry, restore):
     )
 
 
+async def start_replacement(hass, gateway, entry, name, new):
+    """Push the buttons of the new device and return the last step."""
+    gateway.link_device = new
+    (subentry_id,) = (
+        s.subentry_id for s in entry.subentries.values() if s.title == name
+    )
+    flows = hass.config_entries.subentries
+    result = await flows.async_init(
+        (entry.entry_id, "device"),
+        context={"source": "reconfigure", "subentry_id": subentry_id},
+    )
+    result = await flows.async_configure(result["flow_id"], {})
+    result = await finish(hass, flows, result)
+    assert result["step_id"] == "replace"
+    return result
+
+
+async def test_replacing_a_dimmer_keeps_its_timer(hass, gateway, entry):
+    """The timer is a setting too."""
+    new = "aabb0100"
+    entry.runtime_data._settings_read.clear()
+    entry.runtime_data._failures.clear()
+    for register, old, factory in (
+        (Register.INTENSITY, b"\x32", b"\x00"),
+        (Register.KEYPAD_LOCK, b"\x01", b"\x00"),
+        (Register.TIMER, b"\x1e", b"\x00"),
+    ):
+        gateway.registers[HALL, register.raw] = old
+        gateway.registers[new, register.raw] = factory
+    await poll(hass, entry)
+    result = await start_replacement(hass, gateway, entry, "Entrée", new)
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {"restore": True}
+    )
+    assert result["reason"] == "replaced"
+    assert gateway.registers[new, Register.TIMER.raw] == b"\x1e"
+    assert gateway.registers[new, Register.KEYPAD_LOCK.raw] == b"\x01"
+    assert gateway.registers[new, Register.INTENSITY.raw] == b"\x00"
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
 async def test_settings_survive_a_restart(hass_storage, hass, gateway, entry):
     """A thermostat that dies while Home Assistant is off can be replaced."""
     await poll(hass, entry)

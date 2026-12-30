@@ -19,9 +19,9 @@ TEMPERATURES = {
     Register.SETPOINT_AWAY,
 }
 
-# Settings saved for the replacement of a thermostat, in the order they are
+# Settings saved for the replacement of a device, in the order they are
 # written. Only registers that a published driver both reads and writes.
-SAVED_SETTINGS = (
+_THERMOSTAT_SETTINGS = (
     Register.SETPOINT_MIN,
     Register.SETPOINT_MAX,
     Register.SETPOINT_AWAY,
@@ -32,6 +32,7 @@ SAVED_SETTINGS = (
     Register.TIME_FORMAT,
     Register.KEYPAD_LOCK,
 )
+_OTHER_SETTINGS = (Register.KEYPAD_LOCK, Register.TIMER)
 
 
 def decode(register: Register, raw: bytes) -> float:
@@ -62,10 +63,16 @@ def state_registers(device_type: str) -> tuple[Register, ...]:
     return (Register.INTENSITY,)
 
 
+def saved_registers(device_type: str) -> tuple[Register, ...]:
+    """Return the settings to copy to a replacement device."""
+    if device_type == TYPE_THERMOSTAT:
+        return _THERMOSTAT_SETTINGS
+    return _OTHER_SETTINGS
+
+
 def setting_registers(device_type: str) -> tuple[Register, ...]:
     """Return what rarely changes and is read once in a while."""
-    if device_type == TYPE_THERMOSTAT:
-        return (*SAVED_SETTINGS, Register.CONNECTED_LOAD)
-    if device_type == TYPE_LOAD_CONTROLLER:
-        return (Register.KEYPAD_LOCK, Register.TIMER, Register.CONNECTED_LOAD)
-    return (Register.KEYPAD_LOCK, Register.TIMER)
+    settings = saved_registers(device_type)
+    if device_type in (TYPE_THERMOSTAT, TYPE_LOAD_CONTROLLER):
+        return (*settings, Register.CONNECTED_LOAD)
+    return settings

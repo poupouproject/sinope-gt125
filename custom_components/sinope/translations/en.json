@@ -79,7 +79,7 @@
             "restore": "Copy the saved settings"
           },
           "data_description": {
-            "restore": "Setpoint limits, away setpoint, display and lock."
+            "restore": "For a thermostat: setpoint limits, away setpoint, display and lock. For the other devices: lock and timer."
           }
         }
       },

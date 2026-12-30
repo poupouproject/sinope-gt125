@@ -52,9 +52,9 @@ from .gt125 import (
 )
 from .gt125.protocol import BROADCAST, encode_date, encode_temperature, encode_time
 from .registers import (
-    SAVED_SETTINGS,
     decode,
     encode,
+    saved_registers,
     setting_registers,
     state_registers,
 )
@@ -150,16 +150,20 @@ class SinopeCoordinator(DataUpdateCoordinator[dict[str, DeviceState]]):
     def saved_settings(self, subentry_id: str) -> dict[Register, float]:
         """Return the settings to write in a replacement device."""
         saved = self._saved.get(subentry_id, {})
+        device_type = self.config_entry.subentries[subentry_id].data[CONF_TYPE]
         return {
             register: saved[register.name]
-            for register in SAVED_SETTINGS
+            for register in saved_registers(device_type)
             if register.name in saved
         }
 
     def _save_settings(self, subentry_id: str, state: Mapping[Register, float]) -> None:
+        if not (subentry := self.config_entry.subentries.get(subentry_id)):
+            return  # Removed while it was being read.
+        device_type = subentry.data[CONF_TYPE]
         settings = {
             register.name: state[register]
-            for register in SAVED_SETTINGS
+            for register in saved_registers(device_type)
             if register in state
         }
         merged = self._saved.get(subentry_id, {}) | settings

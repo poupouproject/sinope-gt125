@@ -79,7 +79,7 @@
             "restore": "Copier les réglages sauvegardés"
           },
           "data_description": {
-            "restore": "Limites de consigne, consigne d'absence, affichage et verrouillage."
+            "restore": "Pour un thermostat : limites de consigne, consigne d'absence, affichage et verrouillage. Pour les autres appareils : verrouillage et minuterie."
           }
         }
       },
