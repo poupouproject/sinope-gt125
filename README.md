@@ -9,7 +9,7 @@ yet against a real one. The original project is
 
 ## Requirements
 
-- Home Assistant 2026.10 or later
+- Home Assistant 2026.11 or later
 - A GT125 on the same network as Home Assistant
 
 ## Installation

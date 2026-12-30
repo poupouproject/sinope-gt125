@@ -10,7 +10,7 @@ simulée, pas encore avec une vraie. Le projet d'origine est
 
 ## Prérequis
 
-- Home Assistant 2026.10 ou plus récent
+- Home Assistant 2026.11 ou plus récent
 - Un GT125 sur le même réseau que Home Assistant
 
 ## Installation

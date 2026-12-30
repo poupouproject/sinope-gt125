@@ -61,7 +61,7 @@ class SinopeThermostat(SinopeEntity, ClimateEntity):
 
     _attr_name = None  # Named after the device
     _attr_translation_key = "thermostat"
-    _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_target_temperature_step = 0.5
     _attr_hvac_modes = [HVACMode.OFF, HVACMode.HEAT, HVACMode.AUTO]
     _attr_preset_modes = [PRESET_NONE, PRESET_AWAY, PRESET_BYPASS]
@@ -124,12 +124,12 @@ class SinopeThermostat(SinopeEntity, ClimateEntity):
         }
 
     @property
-    def current_temperature(self) -> float | None:
+    def native_current_temperature(self) -> float | None:
         """Return the room temperature."""
         return self._value(Register.ROOM_TEMPERATURE)
 
     @property
-    def target_temperature(self) -> float | None:
+    def native_target_temperature(self) -> float | None:
         """Return the setpoint."""
         return self._value(Register.SETPOINT)
 

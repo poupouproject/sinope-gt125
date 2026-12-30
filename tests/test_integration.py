@@ -301,6 +301,14 @@ async def test_leaving_the_away_preset(hass, gateway, entry, mode):
     assert hass.states.get(OFFICE_ENTITY).attributes["preset_mode"] == "none"
 
 
+async def test_climate_uses_the_current_api(hass, gateway, entry, caplog):
+    """Home Assistant logs a warning for each name that will be removed."""
+    assert hass.states.get(OFFICE_ENTITY).attributes["current_temperature"] == 21
+    messages = [r.getMessage() for r in caplog.get_records("setup") + caplog.records]
+    assert messages
+    assert not [message for message in messages if "2027.11" in message]
+
+
 async def test_bypassed_schedule_is_still_auto(hass, gateway, entry):
     """Mode 131 is the automatic mode with a temporary setpoint."""
     gateway.registers[OFFICE, Register.MODE.raw] = b"\x83"
