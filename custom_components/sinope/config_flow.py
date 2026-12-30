@@ -9,20 +9,25 @@ from typing import Any
 import voluptuous as vol
 from homeassistant.config_entries import (
     SOURCE_REAUTH,
+    SOURCE_RECONFIGURE,
     ConfigEntry,
     ConfigEntryState,
     ConfigFlow,
     ConfigFlowResult,
     ConfigSubentryFlow,
+    OptionsFlow,
     SubentryFlowResult,
 )
 from homeassistant.const import CONF_API_KEY, CONF_HOST, CONF_NAME, CONF_PORT, CONF_TYPE
 from homeassistant.core import callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import selector
 
 from .const import (
     CONF_DEVICE_ID,
     CONF_GATEWAY_ID,
+    CONF_OUTDOOR_ENTITY,
+    CONF_RESTORE,
     DEVICE_TYPES,
     DOMAIN,
     SUBENTRY_DEVICE,
@@ -54,6 +59,12 @@ class SinopeConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> dict[str, type[ConfigSubentryFlow]]:
         """Return the kinds of items that can be added to a gateway."""
         return {SUBENTRY_DEVICE: DeviceSubentryFlow}
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
+        """Return the options of a gateway."""
+        return SinopeOptionsFlow()
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -183,8 +194,40 @@ class SinopeConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
 
+class SinopeOptionsFlow(OptionsFlow):
+    """Choose the outdoor temperature shown by the thermostats."""
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Choose an entity, or none."""
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+        return self.async_show_form(
+            step_id="init",
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema(
+                    {
+                        vol.Optional(CONF_OUTDOOR_ENTITY): selector.EntitySelector(
+                            selector.EntitySelectorConfig(
+                                filter=[
+                                    {"domain": "weather"},
+                                    {
+                                        "domain": "sensor",
+                                        "device_class": "temperature",
+                                    },
+                                ]
+                            )
+                        )
+                    }
+                ),
+                self.config_entry.options,
+            ),
+        )
+
+
 class DeviceSubentryFlow(ConfigSubentryFlow):
-    """Add a device by pushing its buttons."""
+    """Add or replace a device by pushing its buttons."""
 
     def __init__(self) -> None:
         """Start with no device."""
@@ -198,6 +241,19 @@ class DeviceSubentryFlow(ConfigSubentryFlow):
         if self._get_entry().state is not ConfigEntryState.LOADED:
             return self.async_abort(reason="entry_not_loaded")
         return await self.async_step_wait()
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Replace a device by another one of the same type."""
+        if self._get_entry().state is not ConfigEntryState.LOADED:
+            return self.async_abort(reason="entry_not_loaded")
+        if user_input is not None:
+            return await self.async_step_wait()
+        return self.async_show_form(
+            step_id="reconfigure",
+            description_placeholders={"name": self._get_reconfigure_subentry().title},
+        )
 
     async def async_step_wait(
         self, user_input: dict[str, Any] | None = None
@@ -239,6 +295,8 @@ class DeviceSubentryFlow(ConfigSubentryFlow):
             for subentry in self._get_entry().subentries.values()
         ):
             return self.async_abort(reason="already_configured")
+        if self.source == SOURCE_RECONFIGURE:
+            return await self.async_step_replace()
         if user_input is not None:
             return self.async_create_entry(
                 title=user_input[CONF_NAME],
@@ -263,6 +321,44 @@ class DeviceSubentryFlow(ConfigSubentryFlow):
                 }
             ),
             description_placeholders={"device_id": self._device_id},
+        )
+
+    async def async_step_replace(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Copy the saved settings, then switch to the new device."""
+        assert self._device_id
+        entry = self._get_entry()
+        subentry = self._get_reconfigure_subentry()
+        if entry.state is not ConfigEntryState.LOADED:
+            return self.async_abort(reason="entry_not_loaded")
+        settings = entry.runtime_data.saved_settings(subentry.subentry_id)
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            try:
+                if settings and user_input[CONF_RESTORE]:
+                    await entry.runtime_data.async_command(self._device_id, settings)
+            except HomeAssistantError:
+                errors["base"] = "restore_failed"
+            else:
+                return self.async_update_and_abort(
+                    entry,
+                    subentry,
+                    unique_id=self._device_id,
+                    data_updates={CONF_DEVICE_ID: self._device_id},
+                    reason="replaced",
+                )
+        return self.async_show_form(
+            step_id="replace",
+            data_schema=vol.Schema(
+                {vol.Required(CONF_RESTORE, default=True): bool} if settings else {}
+            ),
+            errors=errors,
+            description_placeholders={
+                "device_id": self._device_id,
+                "name": subentry.title,
+                "count": str(len(settings)),
+            },
         )
 
 

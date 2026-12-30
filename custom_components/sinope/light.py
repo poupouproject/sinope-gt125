@@ -14,7 +14,6 @@ from .const import TYPE_DIMMER, TYPE_LIGHT
 from .coordinator import SinopeConfigEntry, SinopeCoordinator
 from .entity import SinopeEntity
 from .gt125 import Register
-from .gt125.protocol import encode_uint8
 
 PARALLEL_UPDATES = 0
 LAST_LEVEL = 101
@@ -35,6 +34,8 @@ async def async_setup_entry(
 
 class SinopeLight(SinopeEntity, LightEntity):
     """A light switch or a dimmer."""
+
+    _attr_name = None  # Named after the device
 
     def __init__(
         self, coordinator: SinopeCoordinator, subentry: ConfigSubentry
@@ -66,13 +67,8 @@ class SinopeLight(SinopeEntity, LightEntity):
         level = LAST_LEVEL if self._dimmer else 100
         if ATTR_BRIGHTNESS in kwargs:
             level = max(1, round(kwargs[ATTR_BRIGHTNESS] * 100 / 255))
-        await self._async_set(level)
+        await self._async_write(Register.INTENSITY, level)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn off."""
-        await self._async_set(0)
-
-    async def _async_set(self, level: int) -> None:
-        await self.coordinator.async_command(
-            self._device_id, (Register.INTENSITY, encode_uint8(level))
-        )
+        await self._async_write(Register.INTENSITY, 0)

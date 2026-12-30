@@ -6,6 +6,8 @@ DOMAIN = "sinope"
 
 CONF_GATEWAY_ID = "gateway_id"
 CONF_DEVICE_ID = "device_id"
+CONF_OUTDOOR_ENTITY = "outdoor_entity"
+CONF_RESTORE = "restore"
 
 SUBENTRY_DEVICE = "device"
 
@@ -18,6 +20,10 @@ DEVICE_TYPES = [TYPE_THERMOSTAT, TYPE_LIGHT, TYPE_DIMMER, TYPE_LOAD_CONTROLLER]
 SCAN_INTERVAL = timedelta(seconds=60)
 # Each unanswered read blocks the gateway for about 11 s.
 SILENT_DEVICE_RETRY = timedelta(minutes=5)
-LIMITS_INTERVAL = timedelta(hours=1)
+# Settings are read again this often, a few at each poll.
+SETTINGS_INTERVAL = timedelta(hours=1)
+SETTINGS_PER_POLL = 4
+# The thermostats stop showing it when it is over an hour old.
+OUTDOOR_INTERVAL = timedelta(minutes=30)
 # Thermostats run their own schedule and need the time to do it.
 CLOCK_INTERVAL = timedelta(hours=12)

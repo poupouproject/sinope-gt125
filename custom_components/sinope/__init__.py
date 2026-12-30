@@ -8,10 +8,17 @@ from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
 
 from .const import CONF_GATEWAY_ID, DOMAIN
-from .coordinator import SinopeConfigEntry, SinopeCoordinator
+from .coordinator import SinopeConfigEntry, SinopeCoordinator, settings_store
 from .gt125 import AuthenticationFailed, GT125Client, GT125Error
 
-PLATFORMS = [Platform.CLIMATE, Platform.LIGHT, Platform.SWITCH]
+PLATFORMS = [
+    Platform.CLIMATE,
+    Platform.LIGHT,
+    Platform.NUMBER,
+    Platform.SELECT,
+    Platform.SENSOR,
+    Platform.SWITCH,
+]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: SinopeConfigEntry) -> bool:
@@ -38,6 +45,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SinopeConfigEntry) -> bo
         name="GT125",
     )
     coordinator = SinopeCoordinator(hass, entry, client, gateway.id)
+    await coordinator.async_load_settings()
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_reload))
@@ -50,7 +58,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: SinopeConfigEntry) -> bo
 
 async def async_unload_entry(hass: HomeAssistant, entry: SinopeConfigEntry) -> bool:
     """Unload a gateway."""
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unloaded := await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        await entry.runtime_data.async_save_now()
+    return unloaded
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: SinopeConfigEntry) -> None:
+    """Forget the saved settings."""
+    await settings_store(hass, entry.entry_id).async_remove()
 
 
 async def _async_reload(hass: HomeAssistant, entry: SinopeConfigEntry) -> None:

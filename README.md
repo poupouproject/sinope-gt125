@@ -23,16 +23,30 @@ yet against a real one. The original project is
 5. On the integration page, choose *Add device*, push both buttons of the
    thermostat and name it. Repeat for each device.
 
-## Devices
+## On the page of each device
 
-Thermostats, light switches, dimmers and load controllers.
+A setting appears once the device has answered for it, usually within a few minutes.
+
+- **Thermostat:** setpoint, mode, away, minimum, maximum and away setpoints, early
+  start, keypad lock, backlight, second display, unit, time format, heating level
+  and connected load.
+- **Light switch, dimmer:** on/off, brightness, keypad lock, timer.
+- **Load controller:** on/off, power, connected load, keypad lock, timer.
+
+To show the outdoor temperature on the thermostats, choose its source with
+*Configure* on the integration page, then set the second display.
+
+## Replacing a broken thermostat
+
+The settings are saved as they are read. In the menu of the device, choose *Replace
+device*: the new thermostat gets the saved settings and keeps the same entities. The
+schedule is not included.
 
 ## Coming from version 1
 
 The `sinope:` block of `configuration.yaml` is no longer used: remove it and add
-the devices again. These version 1 features are not back yet: keypad lock,
-backlight, second display, outdoor temperature, LED color, timers, setpoint
-limits and power measurement.
+the devices again. LED color and the advanced backlight mode are not back yet.
+Schedules and floor temperatures are not available: their registers are unknown.
 
 ## Sharing a problem
 

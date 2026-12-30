@@ -12,6 +12,10 @@ l'interface, sans script, sans YAML et sans Neviweb.
 - **Une écriture n'est jamais répétée automatiquement.**
 - **L'heure est envoyée aux appareils** au démarrage, puis aux 12 heures : les
   thermostats en ont besoin pour exécuter leur propre horaire.
+- **Seulement des registres confirmés.** Un pilote publié (version 1, Hubitat ou
+  openHAB) doit déjà s'en servir. Un réglage n'est offert qu'après une première lecture.
+- **L'identité vient de l'emplacement, pas de l'appareil**, pour garder les mêmes
+  entités après un remplacement.
 - **L'auteur d'origine sera avisé si les essais sont concluants.**
 
 ## Étapes
@@ -20,8 +24,9 @@ l'interface, sans script, sans YAML et sans Neviweb.
 - [x] Configuration dans l'interface
 - [x] Thermostats, lumières et contrôleurs de charge
 - [ ] Essais sur un vrai GT125
-- [ ] Fonctions de la version 1 à remettre (voir le README)
-- [ ] Horaires, sauvegarde et restauration, notifications en temps réel
+- [x] Réglages confirmés, sauvegarde et remplacement d'un appareil
+- [ ] Trouver les registres des horaires et du plancher (lecture seule)
+- [ ] Notifications en temps réel
 
 ## Questions pour l'essai réel
 

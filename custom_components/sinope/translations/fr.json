@@ -48,7 +48,8 @@
     "device": {
       "entry_type": "Appareil",
       "initiate_flow": {
-        "user": "Ajouter un appareil"
+        "user": "Ajouter un appareil",
+        "reconfigure": "Remplacer l'appareil"
       },
       "step": {
         "wait_failed": {
@@ -66,6 +67,20 @@
             "name": "Par exemple, le nom de la pièce.",
             "type": "Le genre d'appareil Sinopé."
           }
+        },
+        "reconfigure": {
+          "title": "Remplacer {name}",
+          "description": "Le nouvel appareil prend la place de l'ancien : son nom, ses entités et tes automatisations restent. Après avoir validé, tu auras 60 secondes pour appuyer sur les deux boutons du nouvel appareil."
+        },
+        "replace": {
+          "title": "Remplacer {name}",
+          "description": "Nouvel appareil : {device_id}\n\nRéglages sauvegardés : {count}. L'horaire n'en fait pas partie.",
+          "data": {
+            "restore": "Copier les réglages sauvegardés"
+          },
+          "data_description": {
+            "restore": "Limites de consigne, consigne d'absence, affichage et verrouillage."
+          }
         }
       },
       "progress": {
@@ -73,7 +88,11 @@
       },
       "abort": {
         "already_configured": "Cet appareil est déjà ajouté.",
-        "entry_not_loaded": "Le GT125 n'est pas connecté."
+        "entry_not_loaded": "Le GT125 n'est pas connecté.",
+        "replaced": "L'appareil est remplacé."
+      },
+      "error": {
+        "restore_failed": "Les réglages n'ont pas tous été copiés. Réessaie, ou décoche la copie."
       }
     }
   },
@@ -90,6 +109,85 @@
   "exceptions": {
     "command_failed": {
       "message": "La commande a échoué : {error}"
+    },
+    "min_above_max": {
+      "message": "La consigne minimale doit rester sous la consigne maximale."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Température extérieure",
+        "description": "Elle est envoyée à tous les thermostats aux 30 minutes. Pour la voir sur un thermostat, choisis « Température extérieure » comme deuxième affichage sur sa page.",
+        "data": {
+          "outdoor_entity": "Source"
+        },
+        "data_description": {
+          "outdoor_entity": "Un capteur de température ou un service météo. Laisse vide pour ne rien envoyer."
+        }
+      }
+    }
+  },
+  "entity": {
+    "number": {
+      "setpoint_min": {
+        "name": "Consigne minimale"
+      },
+      "setpoint_max": {
+        "name": "Consigne maximale"
+      },
+      "setpoint_away": {
+        "name": "Consigne d'absence"
+      },
+      "timer": {
+        "name": "Minuterie"
+      }
+    },
+    "select": {
+      "backlight": {
+        "name": "Rétroéclairage",
+        "state": {
+          "on_demand": "Sur demande",
+          "always_on": "Toujours allumé"
+        }
+      },
+      "second_display": {
+        "name": "Deuxième affichage",
+        "state": {
+          "setpoint": "Consigne",
+          "outdoor": "Température extérieure"
+        }
+      },
+      "temperature_format": {
+        "name": "Unité affichée",
+        "state": {
+          "celsius": "°C",
+          "fahrenheit": "°F"
+        }
+      },
+      "time_format": {
+        "name": "Format de l'heure",
+        "state": {
+          "h24": "24 heures",
+          "h12": "12 heures"
+        }
+      }
+    },
+    "sensor": {
+      "heat_level": {
+        "name": "Intensité du chauffage"
+      },
+      "connected_load": {
+        "name": "Puissance raccordée"
+      }
+    },
+    "switch": {
+      "keypad_lock": {
+        "name": "Verrouillage du clavier"
+      },
+      "early_start": {
+        "name": "Préchauffage anticipé"
+      }
     }
   }
 }

@@ -48,7 +48,8 @@
     "device": {
       "entry_type": "Device",
       "initiate_flow": {
-        "user": "Add device"
+        "user": "Add device",
+        "reconfigure": "Replace device"
       },
       "step": {
         "wait_failed": {
@@ -66,6 +67,20 @@
             "name": "For example, the name of the room.",
             "type": "The kind of Sinopé device."
           }
+        },
+        "reconfigure": {
+          "title": "Replace {name}",
+          "description": "The new device takes the place of the old one: its name, its entities and your automations stay. After you submit, you have 60 seconds to push both buttons of the new device."
+        },
+        "replace": {
+          "title": "Replace {name}",
+          "description": "New device: {device_id}\n\nSaved settings: {count}. The schedule is not one of them.",
+          "data": {
+            "restore": "Copy the saved settings"
+          },
+          "data_description": {
+            "restore": "Setpoint limits, away setpoint, display and lock."
+          }
         }
       },
       "progress": {
@@ -73,7 +88,11 @@
       },
       "abort": {
         "already_configured": "This device is already added.",
-        "entry_not_loaded": "The GT125 is not connected."
+        "entry_not_loaded": "The GT125 is not connected.",
+        "replaced": "The device was replaced."
+      },
+      "error": {
+        "restore_failed": "Not all settings were copied. Try again, or clear the copy option."
       }
     }
   },
@@ -90,6 +109,85 @@
   "exceptions": {
     "command_failed": {
       "message": "The command failed: {error}"
+    },
+    "min_above_max": {
+      "message": "The minimum setpoint must stay below the maximum setpoint."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Outdoor temperature",
+        "description": "It is sent to every thermostat each 30 minutes. To see it on a thermostat, choose \"Outdoor temperature\" as its second display on its page.",
+        "data": {
+          "outdoor_entity": "Source"
+        },
+        "data_description": {
+          "outdoor_entity": "A temperature sensor or a weather service. Leave empty to send nothing."
+        }
+      }
+    }
+  },
+  "entity": {
+    "number": {
+      "setpoint_min": {
+        "name": "Minimum setpoint"
+      },
+      "setpoint_max": {
+        "name": "Maximum setpoint"
+      },
+      "setpoint_away": {
+        "name": "Away setpoint"
+      },
+      "timer": {
+        "name": "Timer"
+      }
+    },
+    "select": {
+      "backlight": {
+        "name": "Backlight",
+        "state": {
+          "on_demand": "On demand",
+          "always_on": "Always on"
+        }
+      },
+      "second_display": {
+        "name": "Second display",
+        "state": {
+          "setpoint": "Setpoint",
+          "outdoor": "Outdoor temperature"
+        }
+      },
+      "temperature_format": {
+        "name": "Displayed unit",
+        "state": {
+          "celsius": "°C",
+          "fahrenheit": "°F"
+        }
+      },
+      "time_format": {
+        "name": "Time format",
+        "state": {
+          "h24": "24 hours",
+          "h12": "12 hours"
+        }
+      }
+    },
+    "sensor": {
+      "heat_level": {
+        "name": "Heating level"
+      },
+      "connected_load": {
+        "name": "Connected load"
+      }
+    },
+    "switch": {
+      "keypad_lock": {
+        "name": "Keypad lock"
+      },
+      "early_start": {
+        "name": "Early start"
+      }
     }
   }
 }

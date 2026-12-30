@@ -29,6 +29,7 @@ async def async_get_config_entry_diagnostics(
             "median": statistics.median(times) if times else None,
             "max": max(times, default=None),
         },
+        "outdoor_temperature": bool(entry.options),
         "devices": [
             {
                 "name": subentry.title,
@@ -37,6 +38,12 @@ async def async_get_config_entry_diagnostics(
                     register.name.lower(): value
                     for register, value in coordinator.data.get(
                         subentry.data["device_id"], {}
+                    ).items()
+                },
+                "saved_settings": {
+                    register.name.lower(): value
+                    for register, value in coordinator.saved_settings(
+                        subentry.subentry_id
                     ).items()
                 },
             }

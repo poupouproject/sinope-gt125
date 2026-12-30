@@ -24,16 +24,32 @@ simulée, pas encore avec une vraie. Le projet d'origine est
 5. Sur la page de l'intégration, choisir *Ajouter un appareil*, appuyer sur les
    deux boutons du thermostat et le nommer. Répéter pour chaque appareil.
 
-## Appareils
+## Sur la page de chaque appareil
 
-Thermostats, interrupteurs, gradateurs et contrôleurs de charge.
+Un réglage apparaît quand l'appareil a répondu, habituellement en quelques minutes.
+
+- **Thermostat :** consigne, mode, absence, consignes minimale, maximale et
+  d'absence, préchauffage anticipé, verrouillage, rétroéclairage, deuxième affichage,
+  unité, format de l'heure, intensité du chauffage et puissance raccordée.
+- **Interrupteur, gradateur :** marche/arrêt, intensité, verrouillage, minuterie.
+- **Contrôleur de charge :** marche/arrêt, puissance, puissance raccordée,
+  verrouillage, minuterie.
+
+Pour voir la température extérieure sur les thermostats, choisir sa source avec
+*Configurer* sur la page de l'intégration, puis régler le deuxième affichage.
+
+## Remplacer un thermostat brisé
+
+Les réglages sont sauvegardés à mesure qu'ils sont lus. Dans le menu de l'appareil,
+choisir *Remplacer l'appareil* : le nouveau thermostat reçoit les réglages sauvegardés
+et garde les mêmes entités. L'horaire n'est pas inclus.
 
 ## En provenance de la version 1
 
 Le bloc `sinope:` de `configuration.yaml` ne sert plus : le retirer et ajouter les
-appareils à nouveau. Ces fonctions de la version 1 ne sont pas encore revenues :
-verrouillage du clavier, rétroéclairage, deuxième affichage, température
-extérieure, couleur des DEL, minuteries, limites de consigne et mesure de puissance.
+appareils à nouveau. La couleur des DEL et le mode avancé de rétroéclairage ne sont pas
+encore revenus. Les horaires et les températures de plancher ne sont pas offerts : leurs
+registres sont inconnus.
 
 ## Partager un problème
 

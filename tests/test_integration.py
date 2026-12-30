@@ -43,6 +43,14 @@ async def gateway():
             (Register.TIME, "000000"),
             (Register.SETPOINT_MIN, "f401"),
             (Register.SETPOINT_MAX, "c409"),
+            (Register.SETPOINT_AWAY, "dc05"),
+            (Register.EARLY_START, "00"),
+            (Register.BACKLIGHT_IDLE, "64"),
+            (Register.SECOND_DISPLAY, "00"),
+            (Register.TEMPERATURE_FORMAT, "00"),
+            (Register.TIME_FORMAT, "00"),
+            (Register.KEYPAD_LOCK, "00"),
+            (Register.CONNECTED_LOAD, "e803"),
         ):
             fake.registers[OFFICE, register.raw] = bytes.fromhex(value)
         fake.registers[HALL, Register.INTENSITY.raw] = b"\x32"
@@ -253,7 +261,7 @@ async def test_dead_device_does_not_affect_the_others(hass, gateway, entry):
     assert {device for _, device, _ in gateway.requests} == {HALL}
 
     with pytest.raises(HomeAssistantError):
-        await coordinator.async_command(OFFICE, (Register.SETPOINT, b"\x08\x07"))
+        await coordinator.async_command(OFFICE, {Register.SETPOINT: 18})
 
 
 async def test_gateway_down_then_back(hass, gateway, entry):
@@ -292,14 +300,8 @@ async def test_removing_a_device(hass, gateway, entry):
     hass.config_entries.async_remove_subentry(entry, subentry_id)
     await hass.async_block_till_done(wait_background_tasks=True)
     assert er.async_get(hass).async_get(OFFICE_ENTITY) is None
-    identifiers = [
-        identifier
-        for device in dr.async_entries_for_config_entry(
-            dr.async_get(hass), entry.entry_id
-        )
-        for identifier in device.identifiers
-    ]
-    assert sorted(identifiers) == [(DOMAIN, GATEWAY_ID), (DOMAIN, HALL)]
+    devices = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+    assert sorted(device.name for device in devices) == ["Entrée", "GT125"]
 
 
 async def test_diagnostics_hide_the_credentials(hass, gateway, entry):
@@ -325,3 +327,164 @@ async def test_scan_finds_only_a_gateway(hass, gateway):
         patch.object(discovery, "ping", lambda host: real_ping(host, gateway.port)),
     ):
         assert await discovery.async_find_gateways(hass) == ["127.0.0.1"]
+
+
+async def poll(hass, entry, times=4):
+    """Poll until every setting has been read."""
+    for _ in range(times):
+        await entry.runtime_data.async_refresh()
+        await hass.async_block_till_done()
+
+
+def device_entities(hass, entry, name):
+    """Return {unique ID suffix: entity ID} for a device."""
+    registry = er.async_get(hass)
+    (subentry_id,) = (
+        s.subentry_id for s in entry.subentries.values() if s.title == name
+    )
+    return {
+        item.unique_id.removeprefix(subentry_id).removeprefix("_"): item.entity_id
+        for item in er.async_entries_for_config_entry(registry, entry.entry_id)
+        if item.config_subentry_id == subentry_id
+    }
+
+
+async def test_settings_on_the_thermostat_page(hass, gateway, entry):
+    """Every confirmed setting is shown on the device and can be changed."""
+    await poll(hass, entry)
+    entities = device_entities(hass, entry, "Bureau")
+    assert set(entities) == {
+        "",
+        "setpoint_min",
+        "setpoint_max",
+        "setpoint_away",
+        "backlight",
+        "second_display",
+        "temperature_format",
+        "time_format",
+        "heat_level",
+        "connected_load",
+        "keypad_lock",
+        "early_start",
+    }
+    registry = er.async_get(hass)
+    assert len({registry.async_get(e).device_id for e in entities.values()}) == 1
+    states = {key: hass.states.get(e).state for key, e in entities.items()}
+    assert states["setpoint_away"] == "15.0"
+    assert states["backlight"] == "always_on"
+    assert states["connected_load"] == "1000"
+    assert states["keypad_lock"] == "off"
+
+    async def call(domain, service, key, **data):
+        await hass.services.async_call(
+            domain, service, {"entity_id": entities[key], **data}, blocking=True
+        )
+
+    await call("switch", "turn_on", "keypad_lock")
+    await call("switch", "turn_on", "early_start")
+    await call("select", "select_option", "backlight", option="on_demand")
+    await call("select", "select_option", "second_display", option="outdoor")
+    await call("select", "select_option", "time_format", option="h12")
+    await call("number", "set_value", "setpoint_away", value=12.5)
+    await call("number", "set_value", "setpoint_max", value=23)
+    for register, value in (
+        (Register.KEYPAD_LOCK, "01"),
+        (Register.EARLY_START, "01"),
+        (Register.BACKLIGHT_IDLE, "00"),
+        (Register.SECOND_DISPLAY, "01"),
+        (Register.TIME_FORMAT, "01"),
+        (Register.SETPOINT_AWAY, "e204"),
+        (Register.SETPOINT_MAX, "fc08"),
+    ):
+        assert gateway.registers[OFFICE, register.raw].hex() == value, register
+    assert hass.states.get(OFFICE_ENTITY).attributes["max_temp"] == 23
+    with pytest.raises(HomeAssistantError):
+        await call("number", "set_value", "setpoint_min", value=24)
+
+
+async def test_names_are_translated(hass, gateway, entry):
+    """The page shows readable names."""
+    await poll(hass, entry)
+    entities = device_entities(hass, entry, "Bureau")
+    name = hass.states.get(entities["keypad_lock"]).attributes["friendly_name"]
+    assert name == "Bureau Keypad lock"
+
+
+async def test_missing_setting_is_not_shown(hass, gateway, entry):
+    """A model without a setting gets no entity, and is not asked forever."""
+    entities = device_entities(hass, entry, "Entrée")
+    assert set(entities) == {""}
+    await poll(hass, entry)
+    gateway.requests.clear()
+    await poll(hass, entry, 1)
+    asked = {register for _, device, register in gateway.requests if device == HALL}
+    assert asked == {Register.INTENSITY.raw}
+
+
+async def test_outdoor_temperature(hass, gateway, entry):
+    """Send the temperature of the chosen entity, in Celsius."""
+    hass.states.async_set("sensor.dehors", "14", {"unit_of_measurement": "°F"})
+    flows = hass.config_entries.options
+    result = await flows.async_init(entry.entry_id)
+    gateway.requests.clear()
+    result = await flows.async_configure(
+        result["flow_id"], {"outdoor_entity": "sensor.dehors"}
+    )
+    assert result["type"] == "create_entry"
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert entry.runtime_data._outdoor_temperature() == -10
+    sent = [register for _, _, register in gateway.requests]
+    assert sent.count(Register.OUTDOOR_TEMPERATURE.raw) == 1
+    hass.states.async_set("sensor.dehors", "unavailable")
+    assert entry.runtime_data._outdoor_temperature() is None
+
+
+@pytest.mark.parametrize("restore", [True, False])
+async def test_replacing_a_dead_thermostat(hass, gateway, entry, restore):
+    """Keep the entities and give the settings to the new thermostat."""
+    new = "aabb0100"
+    await poll(hass, entry)
+    before = device_entities(hass, entry, "Bureau")
+    assert len(before) == 12
+    for (device, register), value in list(gateway.registers.items()):
+        if device == OFFICE:
+            gateway.registers[new, register] = value
+    gateway.registers[new, Register.SETPOINT_MAX.raw] = b"\xb8\x0b"
+    gateway.registers[new, Register.KEYPAD_LOCK.raw] = b"\x01"
+    gateway.silent.add(OFFICE)
+    await poll(hass, entry, 1)
+    assert hass.states.get(OFFICE_ENTITY).state == "unavailable"
+
+    gateway.link_device = new
+    subentry_id = next(iter(entry.subentries))
+    flows = hass.config_entries.subentries
+    result = await flows.async_init(
+        (entry.entry_id, "device"),
+        context={"source": "reconfigure", "subentry_id": subentry_id},
+    )
+    result = await flows.async_configure(result["flow_id"], {})
+    result = await finish(hass, flows, result)
+    assert result["step_id"] == "replace"
+    assert result["description_placeholders"]["count"] == "9"
+    result = await flows.async_configure(result["flow_id"], {"restore": restore})
+    assert result["reason"] == "replaced"
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await poll(hass, entry)
+    assert device_entities(hass, entry, "Bureau") == before
+    assert hass.states.get(OFFICE_ENTITY).state == "auto"
+    limit = gateway.registers[new, Register.SETPOINT_MAX.raw]
+    lock = gateway.registers[new, Register.KEYPAD_LOCK.raw]
+    assert (limit, lock) == (
+        (b"\xc4\x09", b"\x00") if restore else (b"\xb8\x0b", b"\x01")
+    )
+
+
+async def test_settings_survive_a_restart(hass_storage, hass, gateway, entry):
+    """A thermostat that dies while Home Assistant is off can be replaced."""
+    await poll(hass, entry)
+    gateway.silent.add(OFFICE)
+    await hass.config_entries.async_reload(entry.entry_id)
+    assert hass_storage[f"sinope.{entry.entry_id}"]
+    await hass.async_block_till_done(wait_background_tasks=True)
+    saved = entry.runtime_data.saved_settings(next(iter(entry.subentries)))
+    assert len(saved) == 9

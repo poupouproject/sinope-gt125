@@ -20,7 +20,6 @@ from .const import TYPE_THERMOSTAT
 from .coordinator import SinopeConfigEntry
 from .entity import SinopeEntity
 from .gt125 import Register
-from .gt125.protocol import encode_temperature, encode_uint8
 
 PARALLEL_UPDATES = 0
 
@@ -57,6 +56,7 @@ async def async_setup_entry(
 class SinopeThermostat(SinopeEntity, ClimateEntity):
     """A thermostat."""
 
+    _attr_name = None  # Named after the device
     _attr_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_target_temperature_step = 0.5
     _attr_hvac_modes = [HVACMode.OFF, HVACMode.HEAT, HVACMode.AUTO]
@@ -123,15 +123,13 @@ class SinopeThermostat(SinopeEntity, ClimateEntity):
     async def async_set_temperature(self, **kwargs: Any) -> None:
         """Change the setpoint."""
         if (temperature := kwargs.get(ATTR_TEMPERATURE)) is not None:
-            await self.coordinator.async_command(
-                self._device_id, (Register.SETPOINT, encode_temperature(temperature))
-            )
+            await self._async_write(Register.SETPOINT, temperature)
 
     async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
         """Change the mode. The thermostat needs the time to run its schedule."""
         await self.coordinator.async_command(
             self._device_id,
-            (Register.MODE, encode_uint8(HVAC_TO_MODE[hvac_mode])),
+            {Register.MODE: HVAC_TO_MODE[hvac_mode]},
             send_time=hvac_mode == HVACMode.AUTO,
         )
 
@@ -145,11 +143,7 @@ class SinopeThermostat(SinopeEntity, ClimateEntity):
 
     async def async_set_preset_mode(self, preset_mode: str) -> None:
         """Enter or leave the away mode."""
+        away = AWAY_ON if preset_mode == PRESET_AWAY else AWAY_OFF
         await self.coordinator.async_command(
-            self._device_id,
-            (
-                Register.AWAY,
-                encode_uint8(AWAY_ON if preset_mode == PRESET_AWAY else AWAY_OFF),
-            ),
-            send_time=True,
+            self._device_id, {Register.AWAY: away}, send_time=True
         )

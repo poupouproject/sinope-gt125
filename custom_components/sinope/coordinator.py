@@ -5,26 +5,35 @@ from __future__ import annotations
 import logging
 import time
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Mapping
 from datetime import timedelta
 
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
-from homeassistant.const import CONF_TYPE
+from homeassistant.const import (
+    ATTR_TEMPERATURE,
+    ATTR_UNIT_OF_MEASUREMENT,
+    CONF_TYPE,
+    UnitOfTemperature,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.sun import get_astral_event_date
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
+from homeassistant.util.unit_conversion import TemperatureConverter
 
 from .const import (
     CLOCK_INTERVAL,
     CONF_DEVICE_ID,
+    CONF_OUTDOOR_ENTITY,
     DOMAIN,
-    LIMITS_INTERVAL,
+    OUTDOOR_INTERVAL,
     SCAN_INTERVAL,
+    SETTINGS_INTERVAL,
+    SETTINGS_PER_POLL,
     SILENT_DEVICE_RETRY,
     SUBENTRY_DEVICE,
-    TYPE_THERMOSTAT,
 )
 from .gt125 import (
     AuthenticationFailed,
@@ -37,11 +46,13 @@ from .gt125 import (
     Session,
     UnknownDevice,
 )
-from .gt125.protocol import (
-    decode_temperature,
-    decode_uint,
-    encode_date,
-    encode_time,
+from .gt125.protocol import encode_date, encode_temperature, encode_time
+from .registers import (
+    SAVED_SETTINGS,
+    decode,
+    encode,
+    setting_registers,
+    state_registers,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -49,21 +60,17 @@ _LOGGER = logging.getLogger(__name__)
 type SinopeConfigEntry = ConfigEntry[SinopeCoordinator]
 type DeviceState = dict[Register, float]
 
-DECODERS: dict[Register, Callable[[bytes], float]] = {
-    Register.ROOM_TEMPERATURE: decode_temperature,
-    Register.SETPOINT: decode_temperature,
-    Register.SETPOINT_MIN: decode_temperature,
-    Register.SETPOINT_MAX: decode_temperature,
-}
-THERMOSTAT_REGISTERS = (
-    Register.ROOM_TEMPERATURE,
-    Register.SETPOINT,
-    Register.HEAT_LEVEL,
-    Register.MODE,
-)
-LIMIT_REGISTERS = (Register.SETPOINT_MIN, Register.SETPOINT_MAX)
 # Some devices never answer one particular read but answer the others.
 MAX_MISSES = 2
+STORE_VERSION = 1
+STORE_DELAY = 10
+
+
+def settings_store(
+    hass: HomeAssistant, entry_id: str
+) -> Store[dict[str, dict[str, float]]]:
+    """Return where the settings of the devices are saved."""
+    return Store(hass, STORE_VERSION, f"{DOMAIN}.{entry_id}")
 
 
 def _due(last: float | None, interval: timedelta) -> bool:
@@ -95,8 +102,47 @@ class SinopeCoordinator(DataUpdateCoordinator[dict[str, DeviceState]]):
         self.data = {}
         self.read_times: deque[float] = deque(maxlen=200)
         self._silent_since: dict[str, float] = {}
-        self._limits_read: dict[str, float] = {}
+        self._settings_read: dict[str, float] = {}
+        self._pending: dict[str, list[Register]] = {}
+        # Settings that a device never answers, because its model lacks them.
+        self._failures: dict[tuple[str, Register], int] = {}
+        self._store = settings_store(hass, entry.entry_id)
+        self._saved: dict[str, dict[str, float]] = {}
+        self._outdoor_sent: float | None = None
         self._clock_sent: float | None = None
+
+    async def async_load_settings(self) -> None:
+        """Load the saved settings and drop those of removed devices."""
+        saved = await self._store.async_load() or {}
+        self._saved = {
+            subentry_id: settings
+            for subentry_id, settings in saved.items()
+            if subentry_id in self.config_entry.subentries
+        }
+
+    async def async_save_now(self) -> None:
+        """Write the settings before the integration stops."""
+        await self._store.async_save(self._saved)
+
+    def saved_settings(self, subentry_id: str) -> dict[Register, float]:
+        """Return the settings to write in a replacement device."""
+        saved = self._saved.get(subentry_id, {})
+        return {
+            register: saved[register.name]
+            for register in SAVED_SETTINGS
+            if register.name in saved
+        }
+
+    def _save_settings(self, subentry_id: str, state: Mapping[Register, float]) -> None:
+        settings = {
+            register.name: state[register]
+            for register in SAVED_SETTINGS
+            if register in state
+        }
+        merged = self._saved.get(subentry_id, {}) | settings
+        if settings and merged != self._saved.get(subentry_id):
+            self._saved[subentry_id] = merged
+            self._store.async_delay_save(lambda: self._saved, STORE_DELAY)
 
     def devices(self, *types: str) -> list[ConfigSubentry]:
         """Return the configured devices of these types."""
@@ -111,15 +157,15 @@ class SinopeCoordinator(DataUpdateCoordinator[dict[str, DeviceState]]):
         try:
             if _due(self._clock_sent, CLOCK_INTERVAL):
                 await self._async_send_clock()
+            if _due(self._outdoor_sent, OUTDOOR_INTERVAL):
+                await self._async_send_outdoor_temperature()
             for subentry in self.devices():
                 device_id = subentry.data[CONF_DEVICE_ID]
                 if not _due(self._silent_since.get(device_id), SILENT_DEVICE_RETRY):
                     continue
                 # One session per device, so that commands can slip in between.
                 async with self.client.session() as session:
-                    await self._async_read_device(
-                        session, device_id, subentry.data[CONF_TYPE]
-                    )
+                    await self._async_read_device(session, subentry)
                 self.async_update_listeners()
         except AuthenticationFailed as err:
             raise ConfigEntryAuthFailed(str(err)) from err
@@ -128,15 +174,11 @@ class SinopeCoordinator(DataUpdateCoordinator[dict[str, DeviceState]]):
         return self.data
 
     async def _async_read_device(
-        self, session: Session, device_id: str, device_type: str
+        self, session: Session, subentry: ConfigSubentry
     ) -> None:
-        registers: tuple[Register, ...] = (Register.INTENSITY,)
-        read_limits = False
-        if device_type == TYPE_THERMOSTAT:
-            registers = THERMOSTAT_REGISTERS
-            if read_limits := _due(self._limits_read.get(device_id), LIMITS_INTERVAL):
-                registers += LIMIT_REGISTERS
-        state = await self._async_read(session, device_id, registers)
+        device_id = subentry.data[CONF_DEVICE_ID]
+        device_type = subentry.data[CONF_TYPE]
+        state = await self._async_read(session, device_id, state_registers(device_type))
         if not state:
             if device_id not in self._silent_since:
                 _LOGGER.warning("Device %s does not answer", device_id)
@@ -145,9 +187,42 @@ class SinopeCoordinator(DataUpdateCoordinator[dict[str, DeviceState]]):
             return
         if self._silent_since.pop(device_id, None):
             _LOGGER.info("Device %s answers again", device_id)
-        if read_limits:
-            self._limits_read[device_id] = time.monotonic()
-        self.data[device_id] = self.data.get(device_id, {}) | state
+        settings = await self._async_read_settings(session, device_id, device_type)
+        self.data[device_id] = self.data.get(device_id, {}) | state | settings
+        self._save_settings(subentry.subentry_id, settings)
+
+    async def _async_read_settings(
+        self, session: Session, device_id: str, device_type: str
+    ) -> DeviceState:
+        """Read the next few settings that are due."""
+        if _due(self._settings_read.get(device_id), SETTINGS_INTERVAL):
+            self._settings_read[device_id] = time.monotonic()
+            self._pending[device_id] = [
+                register
+                for register in setting_registers(device_type)
+                if self._failures.get((device_id, register), 0) < MAX_MISSES
+            ]
+        settings: DeviceState = {}
+        pending = self._pending[device_id]
+        for register in pending[:SETTINGS_PER_POLL]:
+            pending.remove(register)
+            key = device_id, register
+            value = await self._async_read_one(session, device_id, register)
+            if value is not None:
+                settings[register] = value
+                self._failures.pop(key, None)
+                continue
+            self._failures[key] = self._failures.get(key, 0) + 1
+            if self._failures[key] < MAX_MISSES:
+                pending.append(register)
+            break  # It may have cost 11 s: leave the rest for the next poll.
+        return settings
+
+    async def _async_read_one(
+        self, session: Session, device_id: str, register: Register
+    ) -> float | None:
+        state = await self._async_read(session, device_id, (register,))
+        return state.get(register)
 
     async def _async_read(
         self, session: Session, device_id: str, registers: tuple[Register, ...]
@@ -160,7 +235,7 @@ class SinopeCoordinator(DataUpdateCoordinator[dict[str, DeviceState]]):
             try:
                 raw = await session.read(device_id, register)
                 self.read_times.append(time.monotonic() - start)
-                state[register] = DECODERS.get(register, decode_uint)(raw)
+                state[register] = decode(register, raw)
             except UnknownDevice:
                 break
             except DeviceNotResponding:
@@ -170,6 +245,38 @@ class SinopeCoordinator(DataUpdateCoordinator[dict[str, DeviceState]]):
             except (DeviceError, ValueError) as err:
                 _LOGGER.debug("%s of %s: %s", register.name, device_id, err)
         return state
+
+    def _outdoor_temperature(self) -> float | None:
+        """Return the temperature of the chosen entity, in Celsius."""
+        entity_id = self.config_entry.options.get(CONF_OUTDOOR_ENTITY)
+        if not entity_id or not (state := self.hass.states.get(entity_id)):
+            return None
+        if state.domain == "weather":
+            value = state.attributes.get(ATTR_TEMPERATURE)
+            unit = state.attributes.get("temperature_unit")
+        else:
+            value = state.state
+            unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT)
+        try:
+            celsius = TemperatureConverter.convert(
+                float(value), unit, UnitOfTemperature.CELSIUS
+            )
+        except (HomeAssistantError, TypeError, ValueError):
+            return None
+        return celsius if -60 <= celsius <= 60 else None
+
+    async def _async_send_outdoor_temperature(self) -> None:
+        if (temperature := self._outdoor_temperature()) is None:
+            return
+        try:
+            async with self.client.session() as session:
+                await session.report(
+                    Register.OUTDOOR_TEMPERATURE, encode_temperature(temperature)
+                )
+        except DeviceError as err:
+            _LOGGER.warning("The outdoor temperature could not be sent: %s", err)
+        else:
+            self._outdoor_sent = time.monotonic()
 
     async def _async_send_clock(self) -> None:
         now = dt_util.now()
@@ -195,7 +302,8 @@ class SinopeCoordinator(DataUpdateCoordinator[dict[str, DeviceState]]):
     async def async_command(
         self,
         device_id: str,
-        *writes: tuple[Register, bytes],
+        writes: Mapping[Register, float],
+        *,
         send_time: bool = False,
     ) -> None:
         """Write registers, then read them back to show the real state."""
@@ -205,9 +313,9 @@ class SinopeCoordinator(DataUpdateCoordinator[dict[str, DeviceState]]):
                     await session.write(
                         device_id, Register.TIME, encode_time(dt_util.now())
                     )
-                for register, value in writes:
-                    await session.write(device_id, register, value)
-                await self._async_read_back(session, device_id, writes)
+                for register, value in writes.items():
+                    await session.write(device_id, register, encode(register, value))
+                await self._async_read_back(session, device_id, set(writes))
         except (GT125Error, ValueError) as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
@@ -220,9 +328,8 @@ class SinopeCoordinator(DataUpdateCoordinator[dict[str, DeviceState]]):
         self,
         session: Session,
         device_id: str,
-        writes: tuple[tuple[Register, bytes], ...],
+        registers: set[Register],
     ) -> None:
-        registers = {register for register, _ in writes}
         if registers & {Register.MODE, Register.AWAY}:
             # The mode decides which setpoint is active.
             registers = {Register.MODE, Register.SETPOINT}
@@ -230,5 +337,9 @@ class SinopeCoordinator(DataUpdateCoordinator[dict[str, DeviceState]]):
             state = await self._async_read(session, device_id, tuple(registers))
         except GatewayUnreachable:
             return  # The write itself went through; the next poll catches up.
-        if state:
-            self.data[device_id] = self.data.get(device_id, {}) | state
+        if not state:
+            return
+        self.data[device_id] = self.data.get(device_id, {}) | state
+        for subentry in self.devices():
+            if subentry.data[CONF_DEVICE_ID] == device_id:
+                self._save_settings(subentry.subentry_id, state)
