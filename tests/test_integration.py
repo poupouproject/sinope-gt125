@@ -1,8 +1,9 @@
 """Tests in a real Home Assistant core, against the fake gateway."""
 
 import asyncio
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
 import pytest
 from fake_gateway import API_KEY, GATEWAY_ID, FakeGateway
@@ -311,6 +312,23 @@ async def test_clock_is_sent(hass, gateway, entry):
             Register.SUNSET,
         )
     ]
+
+
+async def test_clock_is_sent_again_when_the_offset_changes(hass, gateway, entry):
+    """Thermostats run their schedule on local time."""
+    zone = ZoneInfo("America/Montreal")
+    # Daylight saving time ends on November 1, 2026 at 06:00 UTC.
+    before = datetime(2026, 11, 1, 5, 59, tzinfo=UTC).astimezone(zone)
+    after = datetime(2026, 11, 1, 6, 1, tzinfo=UTC).astimezone(zone)
+    sent = []
+    for now in (before, before, after, after):
+        gateway.requests.clear()
+        with patch(
+            "custom_components.sinope.coordinator.dt_util.now", lambda now=now: now
+        ):
+            await entry.runtime_data.async_refresh()
+        sent.append([r[2] for r in gateway.requests].count(Register.TIME.raw))
+    assert sent[1:] == [0, 1, 0]
 
 
 async def test_dead_device_does_not_affect_the_others(hass, gateway, entry):

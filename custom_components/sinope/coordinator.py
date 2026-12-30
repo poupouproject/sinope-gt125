@@ -133,6 +133,7 @@ class SinopeCoordinator(DataUpdateCoordinator[dict[str, DeviceState]]):
         self._saved: dict[str, dict[str, float]] = {}
         self._outdoor_sent: float | None = None
         self._clock_sent: float | None = None
+        self._clock_offset: timedelta | None = None
 
     async def async_load_settings(self) -> None:
         """Load the saved settings and drop those of removed devices."""
@@ -182,7 +183,11 @@ class SinopeCoordinator(DataUpdateCoordinator[dict[str, DeviceState]]):
 
     async def _async_update_data(self) -> dict[str, DeviceState]:
         try:
-            if _due(self._clock_sent, CLOCK_INTERVAL):
+            if (
+                _due(self._clock_sent, CLOCK_INTERVAL)
+                # Daylight saving time has just started or ended.
+                or dt_util.now().utcoffset() != self._clock_offset
+            ):
                 await self._async_send_clock()
             if _due(self._outdoor_sent, OUTDOOR_INTERVAL):
                 await self._async_send_outdoor_temperature()
@@ -425,6 +430,7 @@ class SinopeCoordinator(DataUpdateCoordinator[dict[str, DeviceState]]):
             for register, value in values:
                 await session.report(register, value)
         self._clock_sent = time.monotonic()
+        self._clock_offset = now.utcoffset()
 
     async def async_write_only(
         self, device_id: str, register: Register, value: bytes
