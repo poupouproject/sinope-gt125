@@ -29,6 +29,7 @@ class FakeGateway:
     def __init__(self):
         self.registers = {}  # (device hex, register bytes) -> value
         self.silent = set()  # the gateway reports status fc
+        self.no_answer = set()  # same, for one (device hex, register bytes)
         self.mute = set()  # nothing at all comes back
         self.refuse = 0  # close this many connections at once
         self.drop = set()  # (device hex, register bytes) that end the connection
@@ -115,9 +116,9 @@ class FakeGateway:
         if device.hex() in self.mute:
             return b""
         queued = answer(sequence, 0x00, device, more=True)
-        if device.hex() in self.silent:
-            return queued + answer(sequence, 0xFC, device)
         key = (device.hex(), register)
+        if device.hex() in self.silent or key in self.no_answer:
+            return queued + answer(sequence, 0xFC, device)
         if key not in self.registers:
             return answer(sequence, 0xFA, device)
         if command == protocol.CMD_WRITE:

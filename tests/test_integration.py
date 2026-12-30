@@ -256,6 +256,8 @@ async def test_dead_device_does_not_affect_the_others(hass, gateway, entry):
     gateway.silent.add(OFFICE)
     coordinator = entry.runtime_data
     await coordinator.async_refresh()
+    assert hass.states.get(OFFICE_ENTITY).state == "auto"
+    await coordinator.async_refresh()
     assert hass.states.get(OFFICE_ENTITY).state == "unavailable"
     assert hass.states.get("light.entree").state == "on"
 
@@ -265,6 +267,43 @@ async def test_dead_device_does_not_affect_the_others(hass, gateway, entry):
 
     with pytest.raises(HomeAssistantError):
         await coordinator.async_command(OFFICE, {Register.SETPOINT: 18})
+
+
+async def test_one_missed_read_changes_nothing(hass, gateway, entry):
+    """A light has a single register: it must not go away at the first miss."""
+    coordinator = entry.runtime_data
+    for _ in range(2):  # The count starts over after an answer.
+        gateway.silent.add(HALL)
+        await coordinator.async_refresh()
+        assert hass.states.get("light.entree").state == "on"
+        gateway.silent.clear()
+        await coordinator.async_refresh()
+        assert hass.states.get("light.entree").state == "on"
+
+
+async def test_defective_sensor(hass, gateway, entry, caplog):
+    """Do not show the last good temperature as if it were current."""
+    room = OFFICE, Register.ROOM_TEMPERATURE.raw
+    gateway.registers[room] = b"\xf6\x7f"
+    await poll(hass, entry, 2)
+    state = hass.states.get(OFFICE_ENTITY)
+    assert state.state == "auto"
+    assert state.attributes["current_temperature"] is None
+    assert caplog.text.count("defective sensor") == 1
+    gateway.registers[room] = b"\x34\x08"
+    await poll(hass, entry, 1)
+    state = hass.states.get(OFFICE_ENTITY)
+    assert state.attributes["current_temperature"] == 21
+
+
+async def test_register_that_stops_answering(hass, gateway, entry):
+    """Forget a value that can't be read any more."""
+    gateway.no_answer.add((OFFICE, Register.HEAT_LEVEL.raw))
+    await poll(hass, entry, 1)
+    assert hass.states.get(OFFICE_ENTITY).attributes["heat_level"] == 50
+    await poll(hass, entry, 1)
+    assert hass.states.get(OFFICE_ENTITY).attributes["heat_level"] is None
+    assert hass.states.get(OFFICE_ENTITY).attributes["temperature"] == 20
 
 
 async def test_gateway_down_then_back(hass, gateway, entry):
@@ -466,7 +505,7 @@ async def test_replacing_a_dead_thermostat(hass, gateway, entry, restore):
     gateway.registers[new, Register.SETPOINT_MAX.raw] = b"\xb8\x0b"
     gateway.registers[new, Register.KEYPAD_LOCK.raw] = b"\x01"
     gateway.silent.add(OFFICE)
-    await poll(hass, entry, 1)
+    await poll(hass, entry, 2)
     assert hass.states.get(OFFICE_ENTITY).state == "unavailable"
 
     gateway.link_device = new

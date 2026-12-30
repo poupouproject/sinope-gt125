@@ -46,6 +46,7 @@ from .gt125 import (
     GT125Error,
     Register,
     Session,
+    TemperatureFault,
     UnknownDevice,
 )
 from .gt125.protocol import BROADCAST, encode_date, encode_temperature, encode_time
@@ -62,7 +63,7 @@ _LOGGER = logging.getLogger(__name__)
 type SinopeConfigEntry = ConfigEntry[SinopeCoordinator]
 type DeviceState = dict[Register, float]
 
-# Some devices never answer one particular read but answer the others.
+# One missed read is common over radio; this many in a row is a failure.
 MAX_MISSES = 2
 STORE_VERSION = 1
 STORE_DELAY = 10
@@ -117,6 +118,10 @@ class SinopeCoordinator(DataUpdateCoordinator[dict[str, DeviceState]]):
         self.data = {}
         self.read_times: deque[float] = deque(maxlen=200)
         self._silent_since: dict[str, float] = {}
+        # Polls missed in a row, by a device and by one of its state registers.
+        self._missed_polls: dict[str, int] = {}
+        self._missed_reads: dict[tuple[str, Register], int] = {}
+        self._faults: set[tuple[str, Register]] = set()
         self._settings_read: dict[str, float] = {}
         self._pending: dict[str, list[Register]] = {}
         # Settings that a device never answers, because its model lacks them.
@@ -185,6 +190,7 @@ class SinopeCoordinator(DataUpdateCoordinator[dict[str, DeviceState]]):
                     except ConnectionLost as err:
                         # The next device gets a new connection.
                         _LOGGER.debug("Reading %s: %s", device_id, err)
+                        self._missed_poll(device_id)
                 self.async_update_listeners()
         except AuthenticationFailed as err:
             raise ConfigEntryAuthFailed(str(err)) from err
@@ -199,16 +205,49 @@ class SinopeCoordinator(DataUpdateCoordinator[dict[str, DeviceState]]):
         device_type = subentry.data[CONF_TYPE]
         state = await self._async_read(session, device_id, state_registers(device_type))
         if not state:
-            if device_id not in self._silent_since:
-                _LOGGER.warning("Device %s does not answer", device_id)
-            self._silent_since[device_id] = time.monotonic()
-            self.data.pop(device_id, None)
+            self._missed_poll(device_id)
             return
+        self._missed_polls.pop(device_id, None)
         if self._silent_since.pop(device_id, None):
             _LOGGER.info("Device %s answers again", device_id)
+        self._merge_state(device_id, state, state_registers(device_type))
         settings = await self._async_read_settings(session, device_id, device_type)
-        self.data[device_id] = self.data.get(device_id, {}) | state | settings
+        self.data[device_id] |= settings
         self._save_settings(subentry.subentry_id, settings)
+
+    def _missed_poll(self, device_id: str) -> None:
+        """Keep the last state for a while, then give up on the device."""
+        missed = self._missed_polls.get(device_id, 0) + 1
+        self._missed_polls[device_id] = missed
+        if missed < MAX_MISSES:
+            return
+        if device_id not in self._silent_since:
+            _LOGGER.warning("Device %s does not answer", device_id)
+        self._silent_since[device_id] = time.monotonic()
+        self.data.pop(device_id, None)
+        # Its settings are gone too: read them as soon as it is back.
+        self._settings_read.pop(device_id, None)
+
+    def _merge_state(
+        self,
+        device_id: str,
+        state: Mapping[Register, float | None],
+        registers: tuple[Register, ...],
+    ) -> None:
+        """Store what was read, and forget the values that are out of date."""
+        known = self.data.setdefault(device_id, {})
+        for register in registers:
+            key = device_id, register
+            if register not in state:
+                self._missed_reads[key] = self._missed_reads.get(key, 0) + 1
+                if self._missed_reads[key] >= MAX_MISSES:
+                    known.pop(register, None)
+                continue
+            self._missed_reads.pop(key, None)
+            if (value := state[register]) is None:
+                known.pop(register, None)
+            else:
+                known[register] = value
 
     async def _async_read_settings(
         self, session: Session, device_id: str, device_type: str
@@ -245,16 +284,16 @@ class SinopeCoordinator(DataUpdateCoordinator[dict[str, DeviceState]]):
 
     async def _async_read(
         self, session: Session, device_id: str, registers: tuple[Register, ...]
-    ) -> DeviceState:
-        """Return the registers that could be read."""
-        state: DeviceState = {}
+    ) -> dict[Register, float | None]:
+        """Return the registers that answered, with None for a fault code."""
+        state: dict[Register, float | None] = {}
         misses = 0
         for register in registers:
             start = time.monotonic()
             try:
                 raw = await session.read(device_id, register)
                 self.read_times.append(time.monotonic() - start)
-                state[register] = decode(register, raw)
+                state[register] = self._decode(device_id, register, raw)
             except UnknownDevice:
                 break
             except DeviceNotResponding:
@@ -264,6 +303,19 @@ class SinopeCoordinator(DataUpdateCoordinator[dict[str, DeviceState]]):
             except (DeviceError, ValueError) as err:
                 _LOGGER.debug("%s of %s: %s", register.name, device_id, err)
         return state
+
+    def _decode(self, device_id: str, register: Register, raw: bytes) -> float | None:
+        """Return the value, or None and one warning for a fault code."""
+        key = device_id, register
+        try:
+            value = decode(register, raw)
+        except TemperatureFault as err:
+            if key not in self._faults:
+                self._faults.add(key)
+                _LOGGER.warning("%s of device %s: %s", register.name, device_id, err)
+            return None
+        self._faults.discard(key)
+        return value
 
     def _outdoor_temperature(self) -> float | None:
         """Return the temperature of the chosen entity, in Celsius."""
@@ -381,7 +433,7 @@ class SinopeCoordinator(DataUpdateCoordinator[dict[str, DeviceState]]):
             return  # The write itself went through; the next poll catches up.
         if not state:
             return
-        self.data[device_id] = self.data.get(device_id, {}) | state
+        self._merge_state(device_id, state, tuple(state))
         for subentry in self.devices():
             if subentry.data[CONF_DEVICE_ID] == device_id:
-                self._save_settings(subentry.subentry_id, state)
+                self._save_settings(subentry.subentry_id, self.data[device_id])
