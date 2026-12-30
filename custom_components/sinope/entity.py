@@ -13,16 +13,25 @@ from homeassistant.helpers.entity import EntityDescription
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import CONF_DEVICE_ID, DOMAIN
+from .const import CONF_DEVICE_ID, CONF_WATTAGE, DOMAIN
 from .coordinator import SinopeConfigEntry, SinopeCoordinator
 from .gt125 import Register
-from .registers import setting_registers, state_registers
+from .registers import MAX_LOAD, setting_registers, state_registers
 
 
 class RegisterDescription(Protocol):
     """An entity description linked to a register."""
 
     register: Register
+
+
+def _watts(value: object) -> float | None:
+    """Return a load entered by the user; version 1 kept it as free text."""
+    try:
+        watts = float(str(value))
+    except ValueError:
+        return None
+    return watts if 0 < watts <= MAX_LOAD else None
 
 
 class SinopeEntity(CoordinatorEntity[SinopeCoordinator]):
@@ -40,6 +49,7 @@ class SinopeEntity(CoordinatorEntity[SinopeCoordinator]):
         """Link the entity to its device."""
         super().__init__(coordinator)
         self._device_id: str = subentry.data[CONF_DEVICE_ID]
+        self._entered_load = _watts(subentry.data.get(CONF_WATTAGE))
         self._attr_unique_id = subentry.subentry_id
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, subentry.subentry_id)},
@@ -56,6 +66,10 @@ class SinopeEntity(CoordinatorEntity[SinopeCoordinator]):
 
     def _value(self, register: Register) -> float | None:
         return self.coordinator.data.get(self._device_id, {}).get(register)
+
+    def _load(self) -> float | None:
+        """Return the connected load: the one entered, or else the device's."""
+        return self._entered_load or self._value(Register.CONNECTED_LOAD)
 
     def _keypad(self) -> str | None:
         """Return the keypad lock as version 1 wrote it."""

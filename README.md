@@ -21,7 +21,8 @@ yet against a real one. The original project is
    *Sinopé GT125*. The address is filled in if the gateway is found.
 4. Enter the ID written on the back of the GT125, submit, then push its WEB button.
 5. On the integration page, choose *Add device*, push both buttons of the
-   thermostat and name it. Repeat for each device.
+   thermostat and name it. Repeat for each device. A thermostat is recognized, and
+   its temperature helps to tell which one it is.
 
 ## On the page of each device
 
@@ -30,6 +31,9 @@ A setting appears once the device has answered for it, usually within a few minu
 - **Thermostat:** setpoint, mode, away, minimum, maximum and away setpoints, early
   start, keypad lock, backlight, second display, unit, time format, heating level
   and connected load.
+  Some, such as the Ouellet OTH3600-GA-GT, do not know their load: enter it in
+  *Connected load to use* to get the *Estimated power*. For the energy in kWh, add
+  the *Integral* helper of Home Assistant on that sensor.
 - **Light switch, dimmer:** on/off, brightness, keypad lock, timer.
 - **Load controller:** on/off, power, connected load, keypad lock, timer.
 

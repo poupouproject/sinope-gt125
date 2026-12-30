@@ -6,6 +6,7 @@ from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 import pytest
+import voluptuous as vol
 from fake_gateway import API_KEY, GATEWAY_ID, FakeGateway
 from gt125 import Register, protocol
 from homeassistant import config_entries
@@ -142,6 +143,12 @@ async def test_pair_then_add_a_device(hass, gateway):
     )
     result = await finish(hass, devices, result)
     assert result["step_id"] == "details"
+    assert default_type(result) == "thermostat"
+    assert result["description_placeholders"] == {
+        "device_id": OFFICE,
+        "room_temperature": "21.0 °C",
+        "setpoint": "20.0 °C",
+    }
     result = await devices.async_configure(
         result["flow_id"], {"name": "Bureau", "type": "thermostat"}
     )
@@ -154,6 +161,69 @@ async def test_pair_then_add_a_device(hass, gateway):
     )
     result = await finish(hass, devices, result)
     assert result["reason"] == "already_configured"
+
+
+def default_type(result):
+    """Return the type selected in the form, None if the user must choose."""
+    (key,) = (key for key in result["data_schema"].schema if key == "type")
+    return None if isinstance(key.default, vol.Undefined) else key.default()
+
+
+@pytest.mark.parametrize(
+    ("registers", "expected"),
+    [
+        ({Register.ROOM_TEMPERATURE: "fd7f"}, "thermostat"),  # Defective sensor
+        ({Register.INTENSITY: "64", Register.POWER: "f401"}, "load_controller"),
+        ({Register.INTENSITY: "64"}, None),
+        ({}, None),
+    ],
+)
+async def test_type_of_a_new_device(hass, gateway, entry, registers, expected):
+    """Select the type only when the device shows it; always keep its ID."""
+    new = "aabb0100"
+    for register, value in registers.items():
+        gateway.registers[new, register.raw] = bytes.fromhex(value)
+    gateway.link_device = new
+    devices = hass.config_entries.subentries
+    result = await devices.async_init(
+        (entry.entry_id, "device"), context={"source": "user"}
+    )
+    result = await finish(hass, devices, result)
+    assert result["step_id"] == "details"
+    assert default_type(result) == expected
+    assert result["description_placeholders"]["device_id"] == new
+    assert result["description_placeholders"]["room_temperature"] == "—"
+    devices.async_abort(result["flow_id"])
+
+
+async def test_load_entered_by_the_user(hass, gateway, entry):
+    """A real OTH3600-GA-GT answers 65535: use the load of the user."""
+    gateway.registers[OFFICE, Register.CONNECTED_LOAD.raw] = b"\xff\xff"
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await poll(hass, entry)
+    entities = device_entities(hass, entry, "Bureau")
+    assert "connected_load" not in entities
+    assert hass.states.get(entities["estimated_power"]).state == "unknown"
+    assert hass.states.get(OFFICE_ENTITY).attributes["wattage"] is None
+
+    async def enter(value):
+        await hass.services.async_call(
+            "number",
+            "set_value",
+            {"entity_id": entities["entered_load"], "value": value},
+            blocking=True,
+        )
+        await hass.async_block_till_done(wait_background_tasks=True)
+
+    gateway.requests.clear()
+    await enter(600)
+    assert hass.states.get(entities["entered_load"]).state == "600.0"
+    assert hass.states.get(entities["estimated_power"]).state == "300"
+    assert hass.states.get(OFFICE_ENTITY).attributes["wattage"] == 600
+    assert protocol.CMD_WRITE not in {command for command, _, _ in gateway.requests}
+    await enter(0)
+    assert hass.states.get(entities["estimated_power"]).state == "unknown"
 
 
 async def test_buttons_are_asked_for_only_when_listening(hass, gateway, entry):
@@ -531,6 +601,8 @@ async def test_settings_on_the_thermostat_page(hass, gateway, entry):
         "time_format",
         "heat_level",
         "connected_load",
+        "entered_load",
+        "estimated_power",
         "keypad_lock",
         "early_start",
     }
@@ -680,7 +752,7 @@ async def test_replacing_a_dead_thermostat(hass, gateway, entry, restore):
     new = "aabb0100"
     await poll(hass, entry)
     before = device_entities(hass, entry, "Bureau")
-    assert len(before) == 12
+    assert len(before) == 14
     for (device, register), value in list(gateway.registers.items()):
         if device == OFFICE:
             gateway.registers[new, register] = value

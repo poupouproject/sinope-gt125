@@ -59,7 +59,7 @@
         },
         "details": {
           "title": "Device detected",
-          "description": "ID: {device_id}",
+          "description": "ID: {device_id}\n\nTemperature: {room_temperature}\n\nSetpoint: {setpoint}",
           "data": {
             "name": "Name",
             "type": "Type"
@@ -158,6 +158,9 @@
       },
       "timer": {
         "name": "Timer"
+      },
+      "entered_load": {
+        "name": "Connected load to use"
       }
     },
     "select": {
@@ -193,6 +196,9 @@
     "sensor": {
       "heat_level": {
         "name": "Heating level"
+      },
+      "estimated_power": {
+        "name": "Estimated power"
       },
       "connected_load": {
         "name": "Connected load"

@@ -19,6 +19,10 @@ TEMPERATURES = {
     Register.SETPOINT_AWAY,
 }
 
+LOADS = {Register.CONNECTED_LOAD, Register.POWER}
+# Loads go up to 65519 W. A real OTH3600-GA-GT answers 65535 when it has none.
+MAX_LOAD = 65519
+
 # Settings saved for the replacement of a device, in the order they are
 # written. Only registers that a published driver both reads and writes.
 _THERMOSTAT_SETTINGS = (
@@ -49,11 +53,12 @@ SETTING_NAMES = {
 }
 
 
-def decode(register: Register, raw: bytes) -> float:
-    """Decode the value of a register."""
+def decode(register: Register, raw: bytes) -> float | None:
+    """Decode the value of a register, None if the device does not know it."""
     if register in TEMPERATURES:
         return decode_temperature(raw)
-    return decode_uint(raw)
+    value = decode_uint(raw)
+    return None if register in LOADS and value > MAX_LOAD else value
 
 
 def encode(register: Register, value: float) -> bytes:
