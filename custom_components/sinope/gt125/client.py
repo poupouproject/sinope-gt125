@@ -302,6 +302,11 @@ class GT125Client:
             finally:
                 await connection.close()
 
+    async def ping(self, host: str) -> bool:
+        """Look for the gateway at another address, between two sessions."""
+        async with self._lock:
+            return await ping(host, self.port)
+
     async def _connect(self) -> _Connection:
         """Return a logged-in connection."""
         attempt = 1

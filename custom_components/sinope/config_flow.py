@@ -203,7 +203,15 @@ class SinopeConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
         if user_input is not None:
             host = user_input[CONF_HOST].strip()
-            if await ping(host, entry.data[CONF_PORT]):
+            if entry.state is not ConfigEntryState.LOADED:
+                found = await ping(host, entry.data[CONF_PORT])
+            else:
+                # The gateway handles one connection at a time: do not compete
+                # with a poll, and do not look for a gateway already in use.
+                found = host == entry.data[
+                    CONF_HOST
+                ] or await entry.runtime_data.client.ping(host)
+            if found:
                 return self.async_update_reload_and_abort(
                     entry, data_updates={CONF_HOST: host}
                 )

@@ -189,6 +189,31 @@ async def test_failed_pairing_can_be_retried(hass, gateway):
     assert result["type"] == "create_entry"
 
 
+async def test_changing_the_address_waits_its_turn(hass, gateway, entry):
+    """The gateway handles one connection at a time."""
+    flows = hass.config_entries.flow
+
+    async def submit(host):
+        result = await flows.async_init(
+            DOMAIN, context={"source": "reconfigure", "entry_id": entry.entry_id}
+        )
+        return await flows.async_configure(result["flow_id"], {"host": host})
+
+    async with entry.runtime_data.client.session():
+        changing = hass.async_create_task(submit("localhost"))
+        await asyncio.sleep(0.1)
+        assert not changing.done()
+    assert (await changing)["reason"] == "reconfigure_successful"
+    assert entry.data["host"] == "localhost"
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert gateway.max_connected == 1
+
+    # Nothing to look for at the address already in use.
+    with patch("custom_components.sinope.gt125.client.ping", return_value=False):
+        assert (await submit("localhost"))["reason"] == "reconfigure_successful"
+        await hass.async_block_till_done(wait_background_tasks=True)
+
+
 async def test_thermostat(hass, gateway, entry):
     """Read and command a thermostat."""
     state = hass.states.get(OFFICE_ENTITY)
