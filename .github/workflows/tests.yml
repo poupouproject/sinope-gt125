@@ -70,3 +70,6 @@ jobs:
       - uses: hacs/action@22.5.0
         with:
           category: integration
+          # Réglages du dépôt, pas du code. Retirer ceci une fois les issues et les
+          # sujets (topics) activés : HACS les exige pour sa liste par défaut.
+          ignore: issues topics
