@@ -1,0 +1,75 @@
+name: Tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 9 * * 1" # Chaque lundi, pour voir venir la prochaine version de HA.
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Home Assistant ${{ matrix.ha }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # La version minimale de hacs.json, puis celle utilisée en vrai.
+        ha: ["2026.11.0", "2026.12.4"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: tests/requirements.txt
+      - run: tests/install_ha.sh "homeassistant==${{ matrix.ha }}"
+      - run: python -m unittest tests/test_gt125.py
+      - run: python -m pytest -q
+
+  next:
+    name: Dernière version de Home Assistant, bêta comprise
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - run: tests/install_ha.sh homeassistant --upgrade --pre
+      - run: python -m pytest -q
+
+  lint:
+    name: Ruff et version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - run: pip install "$(grep ^ruff tests/requirements.txt)"
+      - run: ruff check custom_components tests scripts
+      - run: ruff format --check custom_components tests scripts
+      - run: python scripts/release_notes.py
+
+  validate:
+    name: Hassfest et HACS
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: home-assistant/actions/hassfest@master
+      - uses: hacs/action@22.5.0
+        with:
+          category: integration
+          # Réglages du dépôt, pas du code. Retirer ceci une fois les issues et les
+          # sujets (topics) activés : HACS les exige pour sa liste par défaut.
+          ignore: issues topics

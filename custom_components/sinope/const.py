@@ -6,6 +6,8 @@ DOMAIN = "sinope"
 
 CONF_GATEWAY_ID = "gateway_id"
 CONF_DEVICE_ID = "device_id"
+CONF_DEVICES = "devices"
+CONF_NEVIWEB_ID = "neviweb_id"
 CONF_OUTDOOR_ENTITY = "outdoor_entity"
 CONF_RESTORE = "restore"
 CONF_SUBENTRIES = "subentries"
@@ -13,6 +15,11 @@ CONF_SUBENTRIES = "subentries"
 CONF_WATTAGE = "wattage"
 
 SUBENTRY_DEVICE = "device"
+# Never stored: it only offers another way to add devices.
+SUBENTRY_NEVIWEB = "neviweb"
+
+# The integration claudegel/sinope-1, whose entities can be taken over.
+NEVIWEB_DOMAIN = "neviweb"
 
 TYPE_THERMOSTAT = "thermostat"
 TYPE_LIGHT = "light"

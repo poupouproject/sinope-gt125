@@ -4,8 +4,9 @@ Contrôle local des appareils Sinopé de première génération (Mi-Wi) par une
 passerelle GT125 : sans infonuagique, sans script et sans YAML.
 [English version](../README.md)
 
-**La version 2 est une réécriture en bêta.** Elle a été testée avec une passerelle
-simulée, pas encore avec une vraie. Le projet d'origine est
+**La version 2 est une réécriture en bêta.** Elle a été testée avec un vrai GT125 et des
+thermostats Ouellet OTH3600-GA-GT. Les autres appareils, et l'import de Neviweb, ont
+seulement été testés avec des simulations. Le projet d'origine est
 [claudegel/sinope-gt125](https://github.com/claudegel/sinope-gt125).
 
 ## Prérequis
@@ -74,6 +75,33 @@ préréglage `temporary`; les attributs comme `heat_level`, `wattage` et `bright
 
 Les horaires et les températures de plancher ne sont pas offerts : leurs registres sont
 inconnus.
+
+## En provenance de l'intégration Neviweb
+
+Pour ceux qui utilisent [claudegel/sinope-1](https://github.com/claudegel/sinope-1)
+(`neviweb:` dans `configuration.yaml`) avec un GT125. Le GT130 n'est pas pris en charge.
+
+1. Faire une sauvegarde complète de Home Assistant : la dernière étape est sans retour.
+2. Installer cette intégration à côté de l'autre et jumeler le GT125, comme plus haut.
+   L'application et le site Neviweb continuent de fonctionner.
+3. Sur la page de l'intégration, choisir *Importer de Neviweb*. Tous les appareils de ce
+   GT125 sont ajoutés avec leur nom et leur puissance, sans appuyer sur aucun bouton. Le
+   compte sert seulement à l'import : il n'est pas enregistré.
+4. Comparer les deux un certain temps au besoin, puis retirer le bloc `neviweb:` et
+   redémarrer.
+5. Dans *Paramètres > Réparations*, accepter de reprendre les entités. Elles gardent leur
+   ID, donc leur historique. Pour garder plutôt les nouvelles entités, ignorer l'avis.
+
+**Ce qui n'est pas offert ici :** les actions `neviweb.*`, le préréglage `eco`, l'horaire,
+la température et les limites de plancher, et l'énergie par heure et par jour. Pour s'en
+servir, garder les deux intégrations. Les automatisations et les gabarits qui les
+utilisent sont à modifier.
+
+## Mises à jour
+
+Home Assistant affiche les notes de chaque version, tirées de
+[CHANGELOG.md](../CHANGELOG.md). Pour recevoir les bêtas, activer l'interrupteur
+*Pre-release* de ce dépôt dans HACS.
 
 ## Partager un problème
 

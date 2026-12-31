@@ -97,6 +97,50 @@
         "restore_failed": "Les réglages n'ont pas pu être copiés. Réessaie, ou décoche la copie.",
         "restore_incomplete": "Ces réglages n'ont pas été copiés : {not_copied}. Les autres l'ont été. Réessaie, ou décoche la copie pour terminer sans eux."
       }
+    },
+    "neviweb": {
+      "entry_type": "Import de Neviweb",
+      "initiate_flow": {
+        "user": "Importer de Neviweb"
+      },
+      "step": {
+        "user": {
+          "title": "Importer de Neviweb",
+          "description": "Ajoute d'un coup les appareils de ce GT125, avec leur nom et leur puissance, sans appuyer sur leurs boutons. Le compte sert seulement à l'import : il n'est pas enregistré.",
+          "data": {
+            "email": "Courriel",
+            "password": "Mot de passe"
+          },
+          "data_description": {
+            "email": "Celui de ton compte Neviweb.",
+            "password": "Envoyé seulement à neviweb.com."
+          }
+        },
+        "devices": {
+          "title": "Appareils trouvés",
+          "description": "Décoche ceux que tu ne veux pas ajouter.",
+          "data": {
+            "devices": "Appareils"
+          },
+          "data_description": {
+            "devices": "Les appareils déjà ajoutés sont complétés et n'apparaissent pas ici."
+          }
+        }
+      },
+      "progress": {
+        "read": "Lecture des appareils dans Neviweb. Ça peut prendre quelques minutes."
+      },
+      "error": {
+        "invalid_auth": "Neviweb refuse ce courriel ou ce mot de passe.",
+        "too_many_sessions": "Trop de sessions Neviweb sont ouvertes. Déconnecte-toi de tes autres appareils, attends quelques minutes et réessaie.",
+        "neviweb_failed": "Neviweb ne répond pas comme prévu. Réessaie plus tard; le journal contient les détails.",
+        "no_devices": "Aucun appareil de ce GT125 n'a été trouvé dans ce compte."
+      },
+      "abort": {
+        "entry_not_loaded": "Le GT125 n'est pas connecté.",
+        "imported": "Appareils ajoutés : {added}. Déjà présents et complétés : {completed}.",
+        "imported_partly": "Appareils ajoutés : {added}. Déjà présents et complétés : {completed}.\n\nCes appareils n'ont pas répondu, ou pas au complet, dans Neviweb : {silent}. Refais l'import plus tard, avant de retirer `neviweb:` de `configuration.yaml`."
+      }
     }
   },
   "selector": {
@@ -221,6 +265,24 @@
     "yaml_import_failed": {
       "title": "Configuration de la version 1 non importée",
       "description": "Le bloc `sinope:` de `configuration.yaml` n'a pas pu être lu : {error}.\n\nCorrige-le et redémarre Home Assistant. Tes fichiers de la version 1 n'ont pas été modifiés."
+    },
+    "neviweb_still_configured": {
+      "title": "Reprendre les entités de Neviweb : première étape",
+      "description": "Ces entités peuvent passer à cette intégration en gardant leur ID et leur historique :\n\n{entities}\n\n**Avant de continuer, vérifie ce que tu utilises.** Ne sont pas offerts ici : les actions `neviweb.*`, le préréglage `eco`, l'horaire, la température et les limites de plancher, et l'énergie par heure et par jour. Si tu y tiens, garde les deux intégrations et ignore cet avis.\n\nSinon, retire le bloc `neviweb:` de `configuration.yaml` et redémarre Home Assistant. Ne supprime pas ces entités : une réparation proposera ensuite de les reprendre."
+    },
+    "neviweb_takeover": {
+      "title": "Reprendre les entités de Neviweb",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Reprendre ces entités?",
+            "description": "Ces entités gardent leur ID et leur historique, et seront contrôlées par le GT125 :\n\n{entities}\n\nElles remplacent les entités principales créées par cette intégration pour les mêmes appareils. Celles-ci sont supprimées : ce qui les utilise déjà devra être corrigé, et leur propre historique ne suivra pas.\n\nFais une sauvegarde avant : il n'y a pas de retour en arrière. Pour garder tes entités actuelles, ferme cette fenêtre et ignore l'avis."
+          }
+        },
+        "abort": {
+          "failed": "Le GT125 n'a pas pu être arrêté pour faire le changement. Redémarre Home Assistant et réessaie."
+        }
+      }
     }
   }
 }

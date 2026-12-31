@@ -42,6 +42,7 @@ from .const import (
     DEVICE_TYPES,
     DOMAIN,
     SUBENTRY_DEVICE,
+    SUBENTRY_NEVIWEB,
     TYPE_LOAD_CONTROLLER,
     TYPE_THERMOSTAT,
 )
@@ -58,6 +59,7 @@ from .gt125 import (
     request_api_key,
 )
 from .gt125.protocol import DEFAULT_PORT, normalize_gateway_id
+from .neviweb_flow import NeviwebImportFlow
 from .registers import SETTING_NAMES, decode
 
 _LOGGER = logging.getLogger(__name__)
@@ -94,7 +96,10 @@ class SinopeConfigFlow(ConfigFlow, domain=DOMAIN):
         cls, config_entry: ConfigEntry
     ) -> dict[str, type[ConfigSubentryFlow]]:
         """Return the kinds of items that can be added to a gateway."""
-        return {SUBENTRY_DEVICE: DeviceSubentryFlow}
+        return {
+            SUBENTRY_DEVICE: DeviceSubentryFlow,
+            SUBENTRY_NEVIWEB: NeviwebImportFlow,
+        }
 
     @staticmethod
     @callback

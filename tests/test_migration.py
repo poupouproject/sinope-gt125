@@ -8,6 +8,7 @@ from fake_gateway import API_KEY, GATEWAY_ID, FakeGateway
 from gt125 import Register, protocol
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
@@ -103,7 +104,10 @@ def version_1(hass, storage):
         registry.async_get_or_create(
             domain, DOMAIN, unique_id, suggested_object_id=object_id
         )
-    registry.async_update_entity("climate.sinope_bureau", name="Mon bureau")
+    area = ar.async_get(hass).async_create("Bureau").id
+    registry.async_update_entity(
+        "climate.sinope_bureau", name="Mon bureau", area_id=area
+    )
 
 
 def write_devices(path, rows):
@@ -158,6 +162,8 @@ async def test_everything_is_taken_over(hass, entry, storage):
     item = registry.async_get("climate.sinope_bureau")
     device = dr.async_get(hass).async_get(item.device_id)
     assert (device.name, device.name_by_user) == ("Bureau", "Mon bureau")
+    assert ar.async_get(hass).async_get_area(device.area_id).name == "Bureau"
+    assert registry.async_get("climate.sinope_bureau").area_id is None
     assert device.manufacturer == "Sinopé"
     # The name survives a reload, and the other entities follow it.
     assert await hass.config_entries.async_reload(entry.entry_id)

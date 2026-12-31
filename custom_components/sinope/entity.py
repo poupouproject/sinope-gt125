@@ -25,7 +25,7 @@ class RegisterDescription(Protocol):
     register: Register
 
 
-def _watts(value: object) -> float | None:
+def usable_load(value: object) -> float | None:
     """Return a load entered by the user; version 1 kept it as free text."""
     try:
         watts = float(str(value))
@@ -49,7 +49,7 @@ class SinopeEntity(CoordinatorEntity[SinopeCoordinator]):
         """Link the entity to its device."""
         super().__init__(coordinator)
         self._device_id: str = subentry.data[CONF_DEVICE_ID]
-        self._entered_load = _watts(subentry.data.get(CONF_WATTAGE))
+        self._entered_load = usable_load(subentry.data.get(CONF_WATTAGE))
         self._attr_unique_id = subentry.subentry_id
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, subentry.subentry_id)},

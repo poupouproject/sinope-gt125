@@ -10,5 +10,5 @@
   "issue_tracker": "https://github.com/poupouproject/sinope-gt125/issues",
   "loggers": ["custom_components.sinope"],
   "requirements": [],
-  "version": "2.0.0b2"
+  "version": "2.0.0b3"
 }

@@ -63,8 +63,8 @@ class SinopeThermostat(SinopeEntity, ClimateEntity):
     _attr_translation_key = "thermostat"
     _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_target_temperature_step = 0.5
-    _attr_hvac_modes = [HVACMode.OFF, HVACMode.HEAT, HVACMode.AUTO]
-    _attr_preset_modes = [PRESET_NONE, PRESET_AWAY, PRESET_BYPASS]
+    _attr_hvac_modes = [HVACMode.OFF, HVACMode.HEAT, HVACMode.AUTO]  # noqa: RUF012
+    _attr_preset_modes = [PRESET_NONE, PRESET_AWAY, PRESET_BYPASS]  # noqa: RUF012
     _attr_supported_features = (
         ClimateEntityFeature.TARGET_TEMPERATURE
         | ClimateEntityFeature.PRESET_MODE

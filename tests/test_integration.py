@@ -297,9 +297,16 @@ async def test_failed_pairing_can_be_retried(hass, gateway):
     assert result["result"].unique_id == GATEWAY_ID
 
 
-async def test_changing_the_address_waits_its_turn(hass, gateway, entry):
+async def test_changing_the_address_waits_its_turn(hass, gateway, entry, monkeypatch):
     """The gateway handles one connection at a time."""
     flows = hass.config_entries.flow
+    connect = asyncio.open_connection
+
+    def connect_ipv4(host, port, **kwargs):
+        # localhost can be ::1, which the test plugin blocks.
+        return connect("127.0.0.1", port, **kwargs)
+
+    monkeypatch.setattr(asyncio, "open_connection", connect_ipv4)
 
     async def submit(host):
         result = await flows.async_init(

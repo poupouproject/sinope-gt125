@@ -1,0 +1,3 @@
+# Le plugin fixe une version de Home Assistant; la CI installe ensuite celle à tester.
+pytest-homeassistant-custom-component==0.13.375
+ruff==0.17.8

@@ -3,8 +3,9 @@
 Local control of first-generation (Mi-Wi) Sinopé devices through a GT125
 gateway: no cloud, no script, no YAML. [Version française](doc/readme_fr.md)
 
-**Version 2 is a beta rewrite.** It was tested against a simulated gateway, not
-yet against a real one. The original project is
+**Version 2 is a beta rewrite.** It was tested with a real GT125 and Ouellet
+OTH3600-GA-GT thermostats. The other devices, and the import from Neviweb, were only
+tested against simulated ones. The original project is
 [claudegel/sinope-gt125](https://github.com/claudegel/sinope-gt125).
 
 ## Requirements
@@ -69,6 +70,30 @@ the attributes such as `heat_level`, `wattage` and `brightness_pct`.
   longer needed, but does no harm.
 
 Schedules and floor temperatures are not available: their registers are unknown.
+
+## Coming from the Neviweb integration
+
+For those who use [claudegel/sinope-1](https://github.com/claudegel/sinope-1)
+(`neviweb:` in `configuration.yaml`) with a GT125. The GT130 is not supported.
+
+1. Make a full backup of Home Assistant: the last step can't be undone.
+2. Install this integration next to the other one and pair the GT125, as above. The
+   Neviweb app and website keep working.
+3. On the integration page, choose *Import from Neviweb*. Every device of this GT125 is
+   added with its name and its load, without pushing any button. The account is used
+   only for the import: it is not saved.
+4. Compare both for a while if you want, then remove the `neviweb:` block and restart.
+5. In *Settings > Repairs*, accept to take over the entities. They keep their ID, and so
+   their history. Ignore the notice to keep the new entities instead.
+
+**What is not available here:** the `neviweb.*` actions, the `eco` preset, the schedule,
+the floor temperature and limits, and the hourly and daily energy. If you need them, keep
+both integrations. Automations and templates that use them have to be changed.
+
+## Updates
+
+Home Assistant shows the notes of each version, taken from [CHANGELOG.md](CHANGELOG.md).
+To be offered the betas, turn on the *Pre-release* switch of this repository in HACS.
 
 ## Sharing a problem
 
