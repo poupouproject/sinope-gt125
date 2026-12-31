@@ -20,6 +20,7 @@ from .const import TYPE_THERMOSTAT
 from .coordinator import SinopeConfigEntry
 from .entity import SinopeEntity
 from .gt125 import Register
+from .neviweb_coordinator import ENERGY_DAY, ENERGY_HOUR
 
 PARALLEL_UPDATES = 0
 
@@ -121,7 +122,25 @@ class SinopeThermostat(SinopeEntity, ClimateEntity):
             if backlight
             else "Off",
             "id": self._device_id,
+            **self._neviweb_attributes(),
         }
+
+    def _neviweb_attributes(self) -> dict[str, Any]:
+        """Return the attributes that the templates for Neviweb may use."""
+        neviweb = self.coordinator.neviweb
+        known = neviweb.data.get(self._neviweb_id or "", {}) if neviweb else {}
+        floor = known.get("floorTemperature")
+        eco = known.get("shedStatus")
+        attributes = {
+            "floor_temperature": floor.get("value")
+            if isinstance(floor, dict)
+            else None,
+            "sensor_mode": known.get("airFloorMode"),
+            "eco_status": eco.get("temperature") if isinstance(eco, dict) else None,
+            "hourly_kwh": known.get(ENERGY_HOUR),
+            "daily_kwh": known.get(ENERGY_DAY),
+        }
+        return {key: value for key, value in attributes.items() if value is not None}
 
     @property
     def native_current_temperature(self) -> float | None:

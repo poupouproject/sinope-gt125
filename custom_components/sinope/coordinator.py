@@ -51,6 +51,7 @@ from .gt125 import (
     UnknownDevice,
 )
 from .gt125.protocol import BROADCAST, encode_date, encode_temperature, encode_time
+from .neviweb_coordinator import NeviwebCoordinator
 from .registers import (
     decode,
     encode,
@@ -117,6 +118,7 @@ class SinopeCoordinator(DataUpdateCoordinator[dict[str, DeviceState]]):
         self.client = client
         self.gateway_device_id = gateway_device_id
         self.data = {}
+        self.neviweb: NeviwebCoordinator | None = None
         self.importing = False  # Several devices are being added at once.
         self.read_times: deque[float] = deque(maxlen=200)
         self._silent_since: dict[str, float] = {}

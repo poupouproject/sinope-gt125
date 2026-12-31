@@ -1,7 +1,7 @@
 # Sinopé GT125 for Home Assistant
 
 Local control of first-generation (Mi-Wi) Sinopé devices through a GT125
-gateway: no cloud, no script, no YAML. [Version française](doc/readme_fr.md)
+gateway: no script, no YAML, and the cloud only if you want it. [Version française](doc/readme_fr.md)
 
 **Version 2 is a beta rewrite.** It was tested with a real GT125 and Ouellet
 OTH3600-GA-GT thermostats. The other devices, and the import from Neviweb, were only
@@ -69,7 +69,7 @@ the attributes such as `heat_level`, `wattage` and `brightness_pct`.
 - The time is sent to the devices automatically. An automation that does it is no
   longer needed, but does no harm.
 
-Schedules and floor temperatures are not available: their registers are unknown.
+Schedules and floor temperatures come from Neviweb: see below.
 
 ## Coming from the Neviweb integration
 
@@ -80,15 +80,37 @@ For those who use [claudegel/sinope-1](https://github.com/claudegel/sinope-1)
 2. Install this integration next to the other one and pair the GT125, as above. The
    Neviweb app and website keep working.
 3. On the integration page, choose *Import from Neviweb*. Every device of this GT125 is
-   added with its name and its load, without pushing any button. The account is used
-   only for the import: it is not saved.
+   added with its name and its load, without pushing any button. Leave *Stay connected to
+   Neviweb* checked to keep all the functions of the other integration.
 4. Compare both for a while if you want, then remove the `neviweb:` block and restart.
 5. In *Settings > Repairs*, accept to take over the entities. They keep their ID, and so
    their history. Ignore the notice to keep the new entities instead.
 
-**What is not available here:** the `neviweb.*` actions, the `eco` preset, the schedule,
-the floor temperature and limits, and the hourly and daily energy. If you need them, keep
-both integrations. Automations and templates that use them have to be changed.
+The `neviweb.*` actions and the `eco` preset are replaced by settings on the page of each
+device. The automations that use them have to be changed.
+
+## With Neviweb
+
+*Stay connected to Neviweb*, in the import, adds what the GT125 does not give locally. The
+email and the password are then saved in Home Assistant. The control of the devices stays
+local: it goes on when Neviweb is down.
+
+- **Floor thermostat:** floor temperature, control by the floor or the room air, setpoint
+  limits, floor and air temperature limits, auxiliary heat, sensor type.
+- **Low voltage thermostat:** the same, with the main and auxiliary cycle lengths and the
+  pump protection.
+- **Wall thermostat, load controller:** Eco Sinopé.
+- **Light switch, dimmer:** connected load, color and brightness of the indicators, what
+  to do in away mode.
+- **All:** energy of the hour and of the day, for the *Energy* dashboard, and signal.
+- **GT125:** home or away mode of the whole house.
+
+**Schedule of a thermostat:** *Configure* on the integration page, then *Schedule of a
+thermostat*. Choose a day, change its periods, add some, copy it to other days. Neviweb
+does not offer to delete a period.
+
+Neviweb is read every 5 minutes, and the energy every 30 minutes. To stop, choose
+*Configure*, then *Disconnect from Neviweb*.
 
 ## Updates
 

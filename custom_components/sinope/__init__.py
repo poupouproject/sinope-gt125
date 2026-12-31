@@ -4,7 +4,13 @@ from __future__ import annotations
 
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.const import CONF_API_KEY, CONF_HOST, CONF_PORT, Platform
+from homeassistant.const import (
+    CONF_API_KEY,
+    CONF_HOST,
+    CONF_PASSWORD,
+    CONF_PORT,
+    Platform,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
@@ -19,6 +25,7 @@ from .legacy import (
     async_check_neviweb_entities,
     async_import_yaml,
 )
+from .neviweb_coordinator import NeviwebCoordinator, async_forget_neviweb_issue
 from .services import async_setup_services
 
 # Version 1 was configured in YAML. Accept anything here: an old block with an
@@ -73,12 +80,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: SinopeConfigEntry) -> bo
     coordinator = SinopeCoordinator(hass, entry, client, gateway.id)
     await coordinator.async_load_settings()
     entry.runtime_data = coordinator
+    if CONF_PASSWORD in entry.data:
+        coordinator.neviweb = NeviwebCoordinator(hass, entry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     # Reading every device can take a while: do not hold up the startup.
     entry.async_create_background_task(
         hass, coordinator.async_refresh(), "sinope first refresh"
     )
+    if coordinator.neviweb:
+        entry.async_create_background_task(
+            hass, coordinator.neviweb.async_refresh(), "sinope first neviweb refresh"
+        )
+    else:
+        async_forget_neviweb_issue(hass, entry)
     return True
 
 
@@ -86,6 +101,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: SinopeConfigEntry) -> b
     """Unload a gateway."""
     if unloaded := await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         await entry.runtime_data.async_save_now()
+        if entry.runtime_data.neviweb:
+            await entry.runtime_data.neviweb.async_close()
     return unloaded
 
 

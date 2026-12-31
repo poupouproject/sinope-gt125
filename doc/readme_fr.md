@@ -1,7 +1,7 @@
 # Sinopé GT125 pour Home Assistant
 
 Contrôle local des appareils Sinopé de première génération (Mi-Wi) par une
-passerelle GT125 : sans infonuagique, sans script et sans YAML.
+passerelle GT125 : sans script, sans YAML, et avec Neviweb seulement si on le veut.
 [English version](../README.md)
 
 **La version 2 est une réécriture en bêta.** Elle a été testée avec un vrai GT125 et des
@@ -73,8 +73,7 @@ préréglage `temporary`; les attributs comme `heat_level`, `wattage` et `bright
 - L'heure est envoyée automatiquement aux appareils. Une automatisation qui le fait
   n'est plus nécessaire, mais ne nuit pas.
 
-Les horaires et les températures de plancher ne sont pas offerts : leurs registres sont
-inconnus.
+Les horaires et les températures de plancher viennent de Neviweb : voir plus bas.
 
 ## En provenance de l'intégration Neviweb
 
@@ -85,17 +84,40 @@ Pour ceux qui utilisent [claudegel/sinope-1](https://github.com/claudegel/sinope
 2. Installer cette intégration à côté de l'autre et jumeler le GT125, comme plus haut.
    L'application et le site Neviweb continuent de fonctionner.
 3. Sur la page de l'intégration, choisir *Importer de Neviweb*. Tous les appareils de ce
-   GT125 sont ajoutés avec leur nom et leur puissance, sans appuyer sur aucun bouton. Le
-   compte sert seulement à l'import : il n'est pas enregistré.
+   GT125 sont ajoutés avec leur nom et leur puissance, sans appuyer sur aucun bouton.
+   Laisser *Rester connecté à Neviweb* coché pour garder toutes les fonctions de l'autre
+   intégration.
 4. Comparer les deux un certain temps au besoin, puis retirer le bloc `neviweb:` et
    redémarrer.
 5. Dans *Paramètres > Réparations*, accepter de reprendre les entités. Elles gardent leur
    ID, donc leur historique. Pour garder plutôt les nouvelles entités, ignorer l'avis.
 
-**Ce qui n'est pas offert ici :** les actions `neviweb.*`, le préréglage `eco`, l'horaire,
-la température et les limites de plancher, et l'énergie par heure et par jour. Pour s'en
-servir, garder les deux intégrations. Les automatisations et les gabarits qui les
-utilisent sont à modifier.
+Les actions `neviweb.*` et le préréglage `eco` sont remplacés par des réglages sur la page
+de chaque appareil. Les automatisations qui les utilisent sont à modifier.
+
+## Avec Neviweb
+
+*Rester connecté à Neviweb*, dans l'import, ajoute ce que le GT125 ne donne pas localement.
+Le courriel et le mot de passe sont alors enregistrés dans Home Assistant. Le contrôle des
+appareils reste local : il continue si Neviweb est en panne.
+
+- **Thermostat de plancher :** température du plancher, contrôle selon le plancher ou l'air
+  ambiant, limites de consigne, limites de température du plancher et de l'air, chauffage
+  auxiliaire, type de sonde.
+- **Thermostat basse tension :** la même chose, avec la durée des cycles principal et
+  auxiliaire et la protection de la pompe.
+- **Thermostat mural, contrôleur de charge :** Éco Sinopé.
+- **Interrupteur, gradateur :** puissance raccordée, couleur et intensité des voyants,
+  comportement en mode absence.
+- **Tous :** énergie de l'heure et du jour, pour le tableau de bord *Énergie*, et signal.
+- **GT125 :** mode présence ou absence de toute la maison.
+
+**Horaire d'un thermostat :** *Configurer* sur la page de l'intégration, puis *Horaire d'un
+thermostat*. Choisir un jour, changer ses périodes, en ajouter, le copier vers d'autres
+jours. Neviweb n'offre pas de supprimer une période.
+
+Neviweb est lu toutes les 5 minutes, et l'énergie toutes les 30 minutes. Pour arrêter,
+choisir *Configurer*, puis *Se déconnecter de Neviweb*.
 
 ## Mises à jour
 

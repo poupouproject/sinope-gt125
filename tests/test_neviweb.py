@@ -6,6 +6,8 @@ from the page of a real OTH3600-GA-GT.
 
 # ruff: noqa: F401, F811 - the fixtures of test_integration are reused here.
 
+import re
+
 import pytest
 from fake_gateway import GATEWAY_ID
 from homeassistant.components.repairs import repairs_flow_manager
@@ -13,6 +15,7 @@ from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from test_integration import (
@@ -25,12 +28,16 @@ from test_integration import (
     gateway,
 )
 
-from custom_components.sinope.neviweb import local_id
+from custom_components.sinope.neviweb import NeviwebClient, local_id
 
 API = "https://neviweb.com/api"
 PREFIX = GATEWAY_ID[:12].upper()
 NEW = "aabb0100"
-ACCOUNT = {"email": " moi@exemple.com ", "password": "secret"}
+ACCOUNT = {
+    "email": " moi@exemple.com ",
+    "password": "secret",
+    "stay_connected": False,
+}
 
 
 def identifier(device_id, prefix=PREFIX):
@@ -44,6 +51,7 @@ def neviweb(aioclient_mock):
     aioclient_mock.post(
         f"{API}/login", json={"session": "s1", "account": {"id": 7}, "user": {}}
     )
+    aioclient_mock.get(f"{API}/logout", json={"success": True})
     aioclient_mock.get(
         f"{API}/locations?account$id=7", json=[{"id": 1, "name": "A"}, {"id": 2}]
     )
@@ -133,6 +141,7 @@ async def test_import(hass, gateway, entry, neviweb):
         "device_id": NEW,
         "type": "thermostat",
         "neviweb_id": "103",
+        "neviweb_type": 20,
         "wattage": 600,
     }
     assert devices[OFFICE].title == "Bureau"
@@ -207,6 +216,7 @@ async def test_failed_login(
 async def test_account_of_another_gateway(hass, gateway, entry, aioclient_mock):
     """Do not add what this gateway can't reach."""
     aioclient_mock.post(f"{API}/login", json={"session": "s", "account": {"id": 7}})
+    aioclient_mock.get(f"{API}/logout", json={"success": True})
     aioclient_mock.get(f"{API}/locations?account$id=7", json=[{"id": 1}])
     aioclient_mock.get(
         f"{API}/devices?location$id=1",
@@ -331,6 +341,7 @@ def serve_two(neviweb, signature, wattage):
     """Serve the office, then a bathroom with these answers."""
     neviweb.clear_requests()
     neviweb.post(f"{API}/login", json={"session": "s", "account": {"id": 7}})
+    neviweb.get(f"{API}/logout", json={"success": True})
     neviweb.get(f"{API}/locations?account$id=7", json=[{"id": 1}])
     neviweb.get(
         f"{API}/devices?location$id=1",
@@ -391,3 +402,79 @@ async def test_load_of_version_1(hass, gateway, entry, neviweb, before, after):
     await hass.async_block_till_done(wait_background_tasks=True)
     await run_import(hass, entry)
     assert entry.subentries[office.subentry_id].data["wattage"] == after
+
+
+async def test_staying_connected(hass, gateway, entry, neviweb):
+    """Keep the account and use it, then forget it if the user says so."""
+    neviweb.get(f"{API}/location/1/notifications", json={"occupancyMode": "home"})
+    # Everything else that is read every five minutes.
+    neviweb.get(re.compile(rf"{API}/device/\d+/attribute.*rssi.*"), json={"rssi": -60})
+    neviweb.get(re.compile(rf"{API}/device/\d+/statistics/.*"), json={"values": [5]})
+    flows = hass.config_entries.subentries
+    for stay in (True, False):
+        result = await flows.async_init(
+            (entry.entry_id, "neviweb"), context={"source": "user"}
+        )
+        result = await flows.async_configure(
+            result["flow_id"], {**ACCOUNT, "stay_connected": stay}
+        )
+        result = await finish(hass, flows, result)
+        if result["type"] == "form":
+            await flows.async_configure(result["flow_id"], {"devices": [NEW]})
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert ("password" in entry.data) is stay
+        assert (entry.data.get("neviweb_location") == "1") is stay
+        assert (entry.runtime_data.neviweb is not None) is stay
+        if stay:
+            assert hass.states.get("select.gt125_occupancy").state == "home"
+
+
+async def test_requests(hass, aioclient_mock):
+    """Send the same requests as the web page of Neviweb."""
+    device = f"{API}/device/5"
+    aioclient_mock.post(f"{API}/login", json={"session": "s1", "account": {"id": 7}})
+    aioclient_mock.get(f"{device}/statistics/24hours", json={"values": [250, 100]})
+    aioclient_mock.get(f"{device}/statistics/30days", json={"values": []})
+    aioclient_mock.get(
+        f"{device}/schedule/monday",
+        json=[{"period": 0, "type": "hour", "time": "6:00", "value": 21}, {"x": 1}],
+    )
+    for path in ("attribute", "schedule/monday/0", "schedule/monday/"):
+        aioclient_mock.put(f"{device}/{path}", json={})
+    aioclient_mock.put(f"{device}/schedule/monday/copy", json={})
+    aioclient_mock.post(f"{API}/location/1/mode", json={})
+    aioclient_mock.get(f"{API}/logout", json={})
+    client = NeviwebClient(async_get_clientsession(hass))
+    await client.login("a", "b")
+    assert await client.energy("5", "24hours") == 250
+    assert await client.energy("5", "30days") is None
+    assert [item["period"] for item in await client.schedule("5", "monday")] == [0]
+    aioclient_mock.mock_calls.clear()
+    await client.write("5", {"airFloorMode": "floor"})
+    await client.set_period("5", "monday", 0, "06:30", 20)
+    await client.set_period("5", "monday", None, "12:00", 18)
+    await client.copy_day("5", "monday", ["tuesday", "sunday"])
+    await client.set_occupancy("1", "away")
+    await client.logout()
+    await client.logout()  # Nothing left to end.
+    sent = [
+        (method, str(url).removeprefix(API), data)
+        for method, url, data, _ in aioclient_mock.mock_calls
+    ]
+    assert sent == [
+        ("PUT", "/device/5/attribute", {"airFloorMode": "floor"}),
+        (
+            "PUT",
+            "/device/5/schedule/monday/0",
+            {"type": "hour", "value": 20, "time": "06:30"},
+        ),
+        (
+            "PUT",
+            "/device/5/schedule/monday/",
+            {"type": "hour", "value": 18, "time": "12:00"},
+        ),
+        ("PUT", "/device/5/schedule/monday/copy", {"toDays": [1, 6]}),
+        ("POST", "/location/1/mode", {"mode": "away"}),
+        ("GET", "/logout", None),
+    ]
+    assert all(call[3] == {"Session-Id": "s1"} for call in aioclient_mock.mock_calls)

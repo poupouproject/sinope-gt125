@@ -25,9 +25,54 @@ from .const import CONF_WATTAGE, DOMAIN, TYPE_THERMOSTAT
 from .coordinator import SinopeConfigEntry, SinopeCoordinator
 from .entity import SinopeEntity, SinopeRegisterEntity, async_add_when_known
 from .gt125 import Register
+from .neviweb_entity import NeviwebEntity, async_add_neviweb
 from .registers import MAX_LOAD
 
 PARALLEL_UPDATES = 0
+
+
+@dataclass(frozen=True, kw_only=True)
+class NeviwebNumberDescription(NumberEntityDescription):
+    """An attribute of Neviweb. A limit can be off, which is shown as 0."""
+
+    limit: bool = False
+
+
+def _floor(key: str, name: str, *, limit: bool) -> NeviwebNumberDescription:
+    return NeviwebNumberDescription(
+        key=key,
+        translation_key=name,
+        limit=limit,
+        device_class=NumberDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        native_min_value=0 if limit else 5,
+        native_max_value=36,
+        native_step=0.5,
+        mode=NumberMode.BOX,
+        entity_category=EntityCategory.CONFIG,
+    )
+
+
+NEVIWEB_NUMBERS = (
+    _floor("floorSetpointMin", "floor_setpoint_min", limit=False),
+    _floor("floorSetpointMax", "floor_setpoint_max", limit=False),
+    _floor("floorLimitLow", "floor_limit_low", limit=True),
+    _floor("floorLimitHigh", "floor_limit_high", limit=True),
+    _floor("floorMaxAirTemperature", "floor_max_air", limit=True),
+    NeviwebNumberDescription(
+        key="wattageOverride",
+        translation_key="light_load",
+        device_class=NumberDeviceClass.POWER,
+        native_unit_of_measurement=UnitOfPower.WATT,
+        native_min_value=0,
+        native_max_value=1800,
+        native_step=1,
+        mode=NumberMode.BOX,
+        entity_category=EntityCategory.CONFIG,
+    ),
+)
+# Each minimum with its maximum.
+_PAIRS = (("floorSetpointMin", "floorSetpointMax"), ("floorLimitLow", "floorLimitHigh"))
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -75,6 +120,7 @@ async def async_setup_entry(
 ) -> None:
     """Add the numeric settings."""
     async_add_when_known(entry, async_add_entities, NUMBERS, SinopeNumber)
+    async_add_neviweb(entry, async_add_entities, NEVIWEB_NUMBERS, NeviwebNumber)
     for subentry in entry.runtime_data.devices(TYPE_THERMOSTAT):
         async_add_entities(
             [SinopeEnteredLoad(entry.runtime_data, subentry)],
@@ -144,3 +190,46 @@ class SinopeEnteredLoad(SinopeEntity, NumberEntity):
         self.hass.config_entries.async_update_subentry(
             entry, subentry, data={**subentry.data, CONF_WATTAGE: int(value)}
         )
+
+
+class NeviwebNumber(NeviwebEntity, NumberEntity):
+    """A numeric setting of Neviweb."""
+
+    entity_description: NeviwebNumberDescription
+
+    def _number(self, key: str) -> float | None:
+        """Return a value, 0 for a limit that is off."""
+        raw = self.coordinator.data.get(self._neviweb_id, {}).get(key)
+        if isinstance(raw, dict):
+            raw = 0 if raw.get("status") == "off" else raw.get("value")
+        try:
+            return None if raw is None else float(raw)
+        except (TypeError, ValueError):
+            return None
+
+    @property
+    def native_value(self) -> float | None:
+        """Return the value."""
+        return self._number(self.entity_description.key)
+
+    async def async_set_native_value(self, value: float) -> None:
+        """Change the value."""
+        key = self.entity_description.key
+        if self.entity_description.limit and 0 < value < 5:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="limit_too_low"
+            )
+        for low, high in _PAIRS:
+            if key not in (low, high):
+                continue
+            new = {low: self._number(low), high: self._number(high), key: value}
+            if new[low] and new[high] and new[low] > new[high]:
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN, translation_key="min_above_max"
+                )
+        if not self.entity_description.limit:
+            await self._async_write(value)
+        elif value:
+            await self._async_write({"value": value, "status": "on"})
+        else:
+            await self._async_write({"value": None, "status": "off"})

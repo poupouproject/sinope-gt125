@@ -24,6 +24,9 @@ from .const import (
     CONF_DEVICES,
     CONF_GATEWAY_ID,
     CONF_NEVIWEB_ID,
+    CONF_NEVIWEB_LOCATION,
+    CONF_NEVIWEB_TYPE,
+    CONF_STAY_CONNECTED,
     CONF_WATTAGE,
     SUBENTRY_DEVICE,
 )
@@ -38,16 +41,21 @@ from .neviweb import (
 
 _LOGGER = logging.getLogger(__name__)
 
+# What to forget to disconnect from Neviweb.
+ACCOUNT_KEYS = (CONF_EMAIL, CONF_PASSWORD, CONF_NEVIWEB_LOCATION)
+
 
 class NeviwebImportFlow(ConfigSubentryFlow):
     """Add every device at once, without pushing their buttons.
 
-    The account is used only during the import and is not saved.
+    The account is saved only if the user wants to stay connected.
     """
 
     def __init__(self) -> None:
         """Start with no device."""
         self._email = ""
+        self._password = ""
+        self._stay_connected = True
         self._reading: asyncio.Task[list[NeviwebDevice]] | None = None
         self._devices: dict[str, NeviwebDevice] = {}
         self._silent: list[str] = []
@@ -61,8 +69,10 @@ class NeviwebImportFlow(ConfigSubentryFlow):
             return self.async_abort(reason="entry_not_loaded")
         if user_input is not None:
             self._email = user_input[CONF_EMAIL].strip()
+            self._password = user_input[CONF_PASSWORD]
+            self._stay_connected = user_input[CONF_STAY_CONNECTED]
             self._reading = self.hass.async_create_task(
-                self._async_read(self._email, user_input[CONF_PASSWORD])
+                self._async_read(self._email, self._password)
             )
             # Always wait first, even for an immediate answer: Home Assistant would
             # give this same input to the step that follows.
@@ -86,9 +96,13 @@ class NeviwebImportFlow(ConfigSubentryFlow):
                                 autocomplete="current-password",
                             )
                         ),
+                        vol.Required(CONF_STAY_CONNECTED, default=True): bool,
                     }
                 ),
-                {CONF_EMAIL: self._email},
+                {
+                    CONF_EMAIL: self._email,
+                    CONF_STAY_CONNECTED: self._stay_connected,
+                },
             ),
             errors=errors,
         )
@@ -96,11 +110,12 @@ class NeviwebImportFlow(ConfigSubentryFlow):
     async def _async_read(self, email: str, password: str) -> list[NeviwebDevice]:
         # A session of its own: its cookies must not mix with others.
         session = async_create_clientsession(self.hass, auto_cleanup=False)
+        client = NeviwebClient(session)
         try:
-            client = NeviwebClient(session)
             await client.login(email, password)
             devices = await client.devices(self._get_entry().data[CONF_GATEWAY_ID])
         finally:
+            await client.logout()
             session.detach()
         self._silent = client.silent
         return devices
@@ -178,7 +193,11 @@ class NeviwebImportFlow(ConfigSubentryFlow):
         entry.runtime_data.importing = True
         completed = 0
         for device_id, device in self._devices.items():
-            data = {CONF_NEVIWEB_ID: device.neviweb_id}
+            identity = {
+                CONF_NEVIWEB_ID: device.neviweb_id,
+                CONF_NEVIWEB_TYPE: device.code,
+            }
+            data: dict[str, Any] = dict(identity)
             if device.load:
                 data[CONF_WATTAGE] = device.load
             if subentry := known.get(device_id):
@@ -192,7 +211,7 @@ class NeviwebImportFlow(ConfigSubentryFlow):
                     data={
                         **data,
                         **kept,
-                        CONF_NEVIWEB_ID: device.neviweb_id,
+                        **identity,
                     },
                 )
             elif device_id in chosen:
@@ -207,6 +226,16 @@ class NeviwebImportFlow(ConfigSubentryFlow):
                         unique_id=device_id,
                     ),
                 )
+        account = {
+            key: value for key, value in entry.data.items() if key not in ACCOUNT_KEYS
+        }
+        if self._stay_connected:
+            account[CONF_EMAIL] = self._email
+            account[CONF_PASSWORD] = self._password
+            account[CONF_NEVIWEB_LOCATION] = next(
+                device.location_id for device in self._devices.values()
+            )
+        self.hass.config_entries.async_update_entry(entry, data=account)
         self.hass.config_entries.async_schedule_reload(entry.entry_id)
         return self.async_abort(
             reason="imported_partly" if self._silent else "imported",
