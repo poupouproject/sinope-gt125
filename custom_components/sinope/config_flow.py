@@ -36,7 +36,8 @@ from homeassistant.helpers.translation import async_get_translations
 from .const import (
     CONF_DEVICE_ID,
     CONF_GATEWAY_ID,
-    CONF_OUTDOOR_ENTITY,
+    CONF_NEVIWEB_ID,
+    CONF_NEVIWEB_TYPE,
     CONF_RESTORE,
     CONF_SUBENTRIES,
     DEVICE_TYPES,
@@ -60,6 +61,7 @@ from .gt125 import (
 )
 from .gt125.protocol import DEFAULT_PORT, normalize_gateway_id
 from .neviweb_flow import NeviwebImportFlow
+from .options_flow import SinopeOptionsFlow
 from .registers import SETTING_NAMES, decode
 
 _LOGGER = logging.getLogger(__name__)
@@ -263,38 +265,6 @@ class SinopeConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
 
-class SinopeOptionsFlow(OptionsFlow):
-    """Choose the outdoor temperature shown by the thermostats."""
-
-    async def async_step_init(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """Choose an entity, or none."""
-        if user_input is not None:
-            return self.async_create_entry(data=user_input)
-        return self.async_show_form(
-            step_id="init",
-            data_schema=self.add_suggested_values_to_schema(
-                vol.Schema(
-                    {
-                        vol.Optional(CONF_OUTDOOR_ENTITY): selector.EntitySelector(
-                            selector.EntitySelectorConfig(
-                                filter=[
-                                    {"domain": "weather"},
-                                    {
-                                        "domain": "sensor",
-                                        "device_class": "temperature",
-                                    },
-                                ]
-                            )
-                        )
-                    }
-                ),
-                self.config_entry.options,
-            ),
-        )
-
-
 class DeviceSubentryFlow(ConfigSubentryFlow):
     """Add or replace a device by pushing its buttons."""
 
@@ -457,7 +427,15 @@ class DeviceSubentryFlow(ConfigSubentryFlow):
                     entry,
                     subentry,
                     unique_id=self._device_id,
-                    data_updates={CONF_DEVICE_ID: self._device_id},
+                    data={
+                        # In Neviweb, it is another device: import it again.
+                        **{
+                            key: value
+                            for key, value in subentry.data.items()
+                            if key not in (CONF_NEVIWEB_ID, CONF_NEVIWEB_TYPE)
+                        },
+                        CONF_DEVICE_ID: self._device_id,
+                    },
                     reason="replaced",
                 )
         return self.async_show_form(

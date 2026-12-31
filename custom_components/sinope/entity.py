@@ -13,7 +13,7 @@ from homeassistant.helpers.entity import EntityDescription
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import CONF_DEVICE_ID, CONF_WATTAGE, DOMAIN
+from .const import CONF_DEVICE_ID, CONF_NEVIWEB_ID, CONF_WATTAGE, DOMAIN
 from .coordinator import SinopeConfigEntry, SinopeCoordinator
 from .gt125 import Register
 from .registers import MAX_LOAD, setting_registers, state_registers
@@ -50,6 +50,7 @@ class SinopeEntity(CoordinatorEntity[SinopeCoordinator]):
         super().__init__(coordinator)
         self._device_id: str = subentry.data[CONF_DEVICE_ID]
         self._entered_load = usable_load(subentry.data.get(CONF_WATTAGE))
+        self._neviweb_id: str | None = subentry.data.get(CONF_NEVIWEB_ID)
         self._attr_unique_id = subentry.subentry_id
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, subentry.subentry_id)},

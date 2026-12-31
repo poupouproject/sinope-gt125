@@ -106,14 +106,16 @@
       "step": {
         "user": {
           "title": "Importer de Neviweb",
-          "description": "Ajoute d'un coup les appareils de ce GT125, avec leur nom et leur puissance, sans appuyer sur leurs boutons. Le compte sert seulement à l'import : il n'est pas enregistré.",
+          "description": "Ajoute d'un coup les appareils de ce GT125, avec leur nom et leur puissance, sans appuyer sur leurs boutons.",
           "data": {
             "email": "Courriel",
-            "password": "Mot de passe"
+            "password": "Mot de passe",
+            "stay_connected": "Rester connecté à Neviweb"
           },
           "data_description": {
             "email": "Celui de ton compte Neviweb.",
-            "password": "Envoyé seulement à neviweb.com."
+            "password": "Envoyé seulement à neviweb.com.",
+            "stay_connected": "Ajoute le plancher, Éco Sinopé, l'énergie, le chauffage auxiliaire, l'horaire et le mode absence. Le compte est alors enregistré dans Home Assistant. Le contrôle des appareils reste local et continue si Neviweb est en panne."
           }
         },
         "devices": {
@@ -151,6 +153,17 @@
         "dimmer": "Gradateur",
         "load_controller": "Contrôleur de charge"
       }
+    },
+    "day": {
+      "options": {
+        "monday": "Lundi",
+        "tuesday": "Mardi",
+        "wednesday": "Mercredi",
+        "thursday": "Jeudi",
+        "friday": "Vendredi",
+        "saturday": "Samedi",
+        "sunday": "Dimanche"
+      }
     }
   },
   "exceptions": {
@@ -162,11 +175,17 @@
     },
     "unknown_entity": {
       "message": "{entity_id} n'est pas un appareil Sinopé que cette action peut modifier, ou son GT125 n'est pas connecté."
+    },
+    "neviweb_failed": {
+      "message": "Neviweb n'a pas accepté la demande : {error}"
+    },
+    "limit_too_low": {
+      "message": "Une limite va de 5 à 36 °C. Mets 0 pour la désactiver."
     }
   },
   "options": {
     "step": {
-      "init": {
+      "outdoor": {
         "title": "Température extérieure",
         "description": "Elle est envoyée à tous les thermostats aux 30 minutes. Pour la voir sur un thermostat, choisis « Température extérieure » comme deuxième affichage sur sa page.",
         "data": {
@@ -175,7 +194,60 @@
         "data_description": {
           "outdoor_entity": "Un capteur de température ou un service météo. Laisse vide pour ne rien envoyer."
         }
+      },
+      "init": {
+        "title": "Options",
+        "menu_options": {
+          "schedule": "Horaire d'un thermostat",
+          "outdoor": "Température extérieure",
+          "disconnect": "Se déconnecter de Neviweb"
+        }
+      },
+      "disconnect": {
+        "title": "Se déconnecter de Neviweb",
+        "description": "Le compte est retiré de Home Assistant. Les appareils et leur contrôle local restent. Les réglages qui viennent de Neviweb deviennent indisponibles."
+      },
+      "schedule": {
+        "title": "Horaire d'un thermostat",
+        "description": "L'horaire est enregistré dans le thermostat, qui le suit même sans Neviweb ni Home Assistant. Il s'applique en mode automatique.",
+        "data": {
+          "thermostat": "Thermostat",
+          "day": "Jour"
+        }
+      },
+      "periods": {
+        "title": "{name} : {day}",
+        "description": "Change les périodes, ou remplis la dernière ligne pour en ajouter une. Neviweb n'offre pas de supprimer une période.",
+        "data": {
+          "time_1": "Début de la période 1",
+          "temperature_1": "Consigne 1",
+          "time_2": "Début de la période 2",
+          "temperature_2": "Consigne 2",
+          "time_3": "Début de la période 3",
+          "temperature_3": "Consigne 3",
+          "time_4": "Début de la période 4",
+          "temperature_4": "Consigne 4",
+          "time_5": "Début de la période 5",
+          "temperature_5": "Consigne 5",
+          "time_6": "Début de la période 6",
+          "temperature_6": "Consigne 6",
+          "copy_to": "Copier ce jour vers"
+        },
+        "data_description": {
+          "copy_to": "Remplace toutes les périodes de ces jours."
+        }
       }
+    },
+    "error": {
+      "neviweb_failed": "Neviweb n'a pas accepté la demande : {error}",
+      "incomplete_period": "Il manque l'heure ou la consigne d'une période.",
+      "same_time": "Deux périodes commencent à la même heure.",
+      "not_copied": "L'horaire est enregistré, mais ces jours sont restés différents : {not_copied}."
+    },
+    "abort": {
+      "entry_not_loaded": "Le GT125 n'est pas connecté.",
+      "no_thermostat": "Aucun thermostat n'a été importé de Neviweb. Refais d'abord l'import.",
+      "neviweb_failed": "Neviweb ne répond plus. Une partie des changements est peut-être enregistrée : vérifie l'horaire."
     }
   },
   "entity": {
@@ -205,6 +277,24 @@
       },
       "entered_load": {
         "name": "Puissance raccordée à utiliser"
+      },
+      "floor_setpoint_min": {
+        "name": "Consigne minimale du plancher"
+      },
+      "floor_setpoint_max": {
+        "name": "Consigne maximale du plancher"
+      },
+      "floor_limit_low": {
+        "name": "Température minimale du plancher (0 = aucune)"
+      },
+      "floor_limit_high": {
+        "name": "Température maximale du plancher (0 = aucune)"
+      },
+      "floor_max_air": {
+        "name": "Température maximale de l'air (0 = aucune)"
+      },
+      "light_load": {
+        "name": "Puissance raccordée"
       }
     },
     "select": {
@@ -235,6 +325,62 @@
           "h24": "24 heures",
           "h12": "12 heures"
         }
+      },
+      "floor_mode": {
+        "name": "Contrôle selon",
+        "state": {
+          "room": "Air ambiant",
+          "floor": "Plancher"
+        }
+      },
+      "auxiliary": {
+        "name": "Chauffage auxiliaire",
+        "state": {
+          "off": "Désactivé",
+          "expansion": "Module d'expansion",
+          "short_cycle": "Cycle court",
+          "long_cycle": "Cycle long"
+        }
+      },
+      "cycle_length": {
+        "name": "Durée du cycle",
+        "state": {
+          "s15": "15 s",
+          "min5": "5 min",
+          "min10": "10 min",
+          "min15": "15 min",
+          "min20": "20 min",
+          "min25": "25 min",
+          "min30": "30 min"
+        }
+      },
+      "auxiliary_cycle_length": {
+        "name": "Durée du cycle auxiliaire",
+        "state": {
+          "s15": "15 s",
+          "min5": "5 min",
+          "min10": "10 min",
+          "min15": "15 min",
+          "min20": "20 min",
+          "min25": "25 min",
+          "min30": "30 min"
+        }
+      },
+      "away_mode": {
+        "name": "En mode absence",
+        "state": {
+          "none": "Ne rien changer",
+          "auto": "Automatique",
+          "on": "Allumer",
+          "off": "Éteindre"
+        }
+      },
+      "occupancy": {
+        "name": "Occupation",
+        "state": {
+          "home": "À la maison",
+          "away": "Absent"
+        }
       }
     },
     "sensor": {
@@ -246,6 +392,21 @@
       },
       "connected_load": {
         "name": "Puissance raccordée"
+      },
+      "floor_temperature": {
+        "name": "Température du plancher"
+      },
+      "energy_day": {
+        "name": "Énergie aujourd'hui"
+      },
+      "energy_hour": {
+        "name": "Énergie de l'heure"
+      },
+      "floor_sensor_type": {
+        "name": "Type de sonde de plancher"
+      },
+      "pump_protection": {
+        "name": "Protection de la pompe"
       }
     },
     "switch": {
@@ -254,6 +415,17 @@
       },
       "early_start": {
         "name": "Préchauffage anticipé"
+      },
+      "eco": {
+        "name": "Éco Sinopé"
+      }
+    },
+    "light": {
+      "led_on": {
+        "name": "Voyant, lumière allumée"
+      },
+      "led_off": {
+        "name": "Voyant, lumière éteinte"
       }
     }
   },
@@ -268,7 +440,7 @@
     },
     "neviweb_still_configured": {
       "title": "Reprendre les entités de Neviweb : première étape",
-      "description": "Ces entités peuvent passer à cette intégration en gardant leur ID et leur historique :\n\n{entities}\n\n**Avant de continuer, vérifie ce que tu utilises.** Ne sont pas offerts ici : les actions `neviweb.*`, le préréglage `eco`, l'horaire, la température et les limites de plancher, et l'énergie par heure et par jour. Si tu y tiens, garde les deux intégrations et ignore cet avis.\n\nSinon, retire le bloc `neviweb:` de `configuration.yaml` et redémarre Home Assistant. Ne supprime pas ces entités : une réparation proposera ensuite de les reprendre."
+      "description": "Ces entités peuvent passer à cette intégration en gardant leur ID et leur historique :\n\n{entities}\n\n**Avant de continuer, vérifie ce que tu utilises.** Les actions `neviweb.*` et le préréglage `eco` sont remplacés par des réglages sur la page de chaque appareil : les automatisations qui les utilisent sont à modifier. Le plancher, l'énergie et l'horaire sont offerts si tu restes connecté à Neviweb pendant l'import.\n\nSinon, retire le bloc `neviweb:` de `configuration.yaml` et redémarre Home Assistant. Ne supprime pas ces entités : une réparation proposera ensuite de les reprendre."
     },
     "neviweb_takeover": {
       "title": "Reprendre les entités de Neviweb",
@@ -283,6 +455,10 @@
           "failed": "Le GT125 n'a pas pu être arrêté pour faire le changement. Redémarre Home Assistant et réessaie."
         }
       }
+    },
+    "neviweb_refused": {
+      "title": "Neviweb refuse ton compte",
+      "description": "Le courriel ou le mot de passe enregistré ne fonctionne plus. Le contrôle local continue.\n\nRefais « Importer de Neviweb » sur la page de l'intégration, avec le bon mot de passe."
     }
   }
 }

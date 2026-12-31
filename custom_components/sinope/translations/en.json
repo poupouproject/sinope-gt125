@@ -106,14 +106,16 @@
       "step": {
         "user": {
           "title": "Import from Neviweb",
-          "description": "Adds the devices of this GT125 at once, with their name and load, without pushing their buttons. The account is used only for the import: it is not saved.",
+          "description": "Adds the devices of this GT125 at once, with their name and load, without pushing their buttons.",
           "data": {
             "email": "Email",
-            "password": "Password"
+            "password": "Password",
+            "stay_connected": "Stay connected to Neviweb"
           },
           "data_description": {
             "email": "The one of your Neviweb account.",
-            "password": "Sent only to neviweb.com."
+            "password": "Sent only to neviweb.com.",
+            "stay_connected": "Adds the floor, Eco Sinopé, energy, auxiliary heat, schedule and away mode. The account is then saved in Home Assistant. The control of the devices stays local and goes on when Neviweb is down."
           }
         },
         "devices": {
@@ -151,6 +153,17 @@
         "dimmer": "Dimmer",
         "load_controller": "Load controller"
       }
+    },
+    "day": {
+      "options": {
+        "monday": "Monday",
+        "tuesday": "Tuesday",
+        "wednesday": "Wednesday",
+        "thursday": "Thursday",
+        "friday": "Friday",
+        "saturday": "Saturday",
+        "sunday": "Sunday"
+      }
     }
   },
   "exceptions": {
@@ -162,11 +175,17 @@
     },
     "unknown_entity": {
       "message": "{entity_id} is not a Sinopé device that this action can change, or its GT125 is not connected."
+    },
+    "neviweb_failed": {
+      "message": "Neviweb did not accept the request: {error}"
+    },
+    "limit_too_low": {
+      "message": "A limit goes from 5 to 36 °C. Use 0 to turn it off."
     }
   },
   "options": {
     "step": {
-      "init": {
+      "outdoor": {
         "title": "Outdoor temperature",
         "description": "It is sent to every thermostat each 30 minutes. To see it on a thermostat, choose \"Outdoor temperature\" as its second display on its page.",
         "data": {
@@ -175,7 +194,60 @@
         "data_description": {
           "outdoor_entity": "A temperature sensor or a weather service. Leave empty to send nothing."
         }
+      },
+      "init": {
+        "title": "Options",
+        "menu_options": {
+          "schedule": "Schedule of a thermostat",
+          "outdoor": "Outdoor temperature",
+          "disconnect": "Disconnect from Neviweb"
+        }
+      },
+      "disconnect": {
+        "title": "Disconnect from Neviweb",
+        "description": "The account is removed from Home Assistant. The devices and their local control stay. The settings that come from Neviweb become unavailable."
+      },
+      "schedule": {
+        "title": "Schedule of a thermostat",
+        "description": "The schedule is saved in the thermostat, which follows it even without Neviweb or Home Assistant. It applies in automatic mode.",
+        "data": {
+          "thermostat": "Thermostat",
+          "day": "Day"
+        }
+      },
+      "periods": {
+        "title": "{name}: {day}",
+        "description": "Change the periods, or fill in the last line to add one. Neviweb does not offer to delete a period.",
+        "data": {
+          "time_1": "Start of period 1",
+          "temperature_1": "Setpoint 1",
+          "time_2": "Start of period 2",
+          "temperature_2": "Setpoint 2",
+          "time_3": "Start of period 3",
+          "temperature_3": "Setpoint 3",
+          "time_4": "Start of period 4",
+          "temperature_4": "Setpoint 4",
+          "time_5": "Start of period 5",
+          "temperature_5": "Setpoint 5",
+          "time_6": "Start of period 6",
+          "temperature_6": "Setpoint 6",
+          "copy_to": "Copy this day to"
+        },
+        "data_description": {
+          "copy_to": "Replaces every period of these days."
+        }
       }
+    },
+    "error": {
+      "neviweb_failed": "Neviweb did not accept the request: {error}",
+      "incomplete_period": "The time or the setpoint of a period is missing.",
+      "same_time": "Two periods start at the same time.",
+      "not_copied": "The schedule is saved, but these days are still different: {not_copied}."
+    },
+    "abort": {
+      "entry_not_loaded": "The GT125 is not connected.",
+      "no_thermostat": "No thermostat was imported from Neviweb. Import first.",
+      "neviweb_failed": "Neviweb no longer answers. Some of the changes may be saved: check the schedule."
     }
   },
   "entity": {
@@ -205,6 +277,24 @@
       },
       "entered_load": {
         "name": "Connected load to use"
+      },
+      "floor_setpoint_min": {
+        "name": "Minimum floor setpoint"
+      },
+      "floor_setpoint_max": {
+        "name": "Maximum floor setpoint"
+      },
+      "floor_limit_low": {
+        "name": "Minimum floor temperature (0 = none)"
+      },
+      "floor_limit_high": {
+        "name": "Maximum floor temperature (0 = none)"
+      },
+      "floor_max_air": {
+        "name": "Maximum air temperature (0 = none)"
+      },
+      "light_load": {
+        "name": "Connected load"
       }
     },
     "select": {
@@ -235,6 +325,62 @@
           "h24": "24 hours",
           "h12": "12 hours"
         }
+      },
+      "floor_mode": {
+        "name": "Controlled by",
+        "state": {
+          "room": "Room air",
+          "floor": "Floor"
+        }
+      },
+      "auxiliary": {
+        "name": "Auxiliary heat",
+        "state": {
+          "off": "Off",
+          "expansion": "Expansion unit",
+          "short_cycle": "Short cycle",
+          "long_cycle": "Long cycle"
+        }
+      },
+      "cycle_length": {
+        "name": "Cycle length",
+        "state": {
+          "s15": "15 s",
+          "min5": "5 min",
+          "min10": "10 min",
+          "min15": "15 min",
+          "min20": "20 min",
+          "min25": "25 min",
+          "min30": "30 min"
+        }
+      },
+      "auxiliary_cycle_length": {
+        "name": "Auxiliary cycle length",
+        "state": {
+          "s15": "15 s",
+          "min5": "5 min",
+          "min10": "10 min",
+          "min15": "15 min",
+          "min20": "20 min",
+          "min25": "25 min",
+          "min30": "30 min"
+        }
+      },
+      "away_mode": {
+        "name": "In away mode",
+        "state": {
+          "none": "Do nothing",
+          "auto": "Automatic",
+          "on": "Turn on",
+          "off": "Turn off"
+        }
+      },
+      "occupancy": {
+        "name": "Occupancy",
+        "state": {
+          "home": "Home",
+          "away": "Away"
+        }
       }
     },
     "sensor": {
@@ -246,6 +392,21 @@
       },
       "connected_load": {
         "name": "Connected load"
+      },
+      "floor_temperature": {
+        "name": "Floor temperature"
+      },
+      "energy_day": {
+        "name": "Energy today"
+      },
+      "energy_hour": {
+        "name": "Energy of the hour"
+      },
+      "floor_sensor_type": {
+        "name": "Floor sensor type"
+      },
+      "pump_protection": {
+        "name": "Pump protection"
       }
     },
     "switch": {
@@ -254,6 +415,17 @@
       },
       "early_start": {
         "name": "Early start"
+      },
+      "eco": {
+        "name": "Eco Sinopé"
+      }
+    },
+    "light": {
+      "led_on": {
+        "name": "Indicator, light on"
+      },
+      "led_off": {
+        "name": "Indicator, light off"
       }
     }
   },
@@ -268,7 +440,7 @@
     },
     "neviweb_still_configured": {
       "title": "Take over the Neviweb entities: first step",
-      "description": "These entities can move to this integration and keep their ID and history:\n\n{entities}\n\n**Before you continue, check what you use.** Not available here: the `neviweb.*` actions, the `eco` preset, the schedule, the floor temperature and limits, and the hourly and daily energy. If you need them, keep both integrations and ignore this notice.\n\nOtherwise, remove the `neviweb:` block from `configuration.yaml` and restart Home Assistant. Do not delete these entities: a repair will then offer to take them over."
+      "description": "These entities can move to this integration and keep their ID and history:\n\n{entities}\n\n**Before you continue, check what you use.** The `neviweb.*` actions and the `eco` preset are replaced by settings on the page of each device: the automations that use them have to be changed. The floor, the energy and the schedule are available if you stay connected to Neviweb during the import.\n\nOtherwise, remove the `neviweb:` block from `configuration.yaml` and restart Home Assistant. Do not delete these entities: a repair will then offer to take them over."
     },
     "neviweb_takeover": {
       "title": "Take over the Neviweb entities",
@@ -283,6 +455,10 @@
           "failed": "The GT125 could not be stopped to make the change. Restart Home Assistant and try again."
         }
       }
+    },
+    "neviweb_refused": {
+      "title": "Neviweb refuses your account",
+      "description": "The saved email or password no longer works. The local control goes on.\n\nUse *Import from Neviweb* again on the integration page, with the right password."
     }
   }
 }
