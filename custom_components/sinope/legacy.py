@@ -187,10 +187,11 @@ def async_adopt_entities(hass: HomeAssistant, entry: ConfigEntry) -> None:
             platform, DOMAIN, subentry.subentry_id
         ):
             continue
-        _keep_name(hass, entry, subentry, entity_id)
+        _move_to_device(hass, entry, subentry, entity_id)
         registry.async_update_entity(
             entity_id,
             name=None,
+            area_id=None,
             new_unique_id=subentry.subentry_id,
             config_entry_id=entry.entry_id,
             config_subentry_id=subentry.subentry_id,
@@ -236,15 +237,18 @@ def async_adopt_neviweb_entities(hass: HomeAssistant, entry: ConfigEntry) -> Non
     """Take over the entities of claudegel/sinope-1, with their ID and history."""
     registry = er.async_get(hass)
     for item, subentry in _find_neviweb_entities(hass, entry):
-        changes: dict[str, Any] = {"name": None}
+        changes: dict[str, Any] = {"name": None, "area_id": None}
         if ours := registry.async_get_entity_id(
             item.domain, DOMAIN, subentry.subentry_id
         ):
-            # One of the two was often disabled to hide the duplicate.
-            changes["disabled_by"] = registry.entities[ours].disabled_by
-            changes["hidden_by"] = registry.entities[ours].hidden_by
+            # One of the two was often disabled or hidden because of the duplicate:
+            # the room must keep the other one.
+            if not registry.entities[ours].disabled_by:
+                changes["disabled_by"] = None
+            if not registry.entities[ours].hidden_by:
+                changes["hidden_by"] = None
             registry.async_remove(ours)
-        _keep_name(hass, entry, subentry, item.entity_id)
+        _move_to_device(hass, entry, subentry, item.entity_id)
         registry.async_update_entity_platform(
             item.entity_id,
             DOMAIN,
@@ -281,20 +285,25 @@ def _find_neviweb_entities(
 
 
 @callback
-def _keep_name(
+def _move_to_device(
     hass: HomeAssistant, entry: ConfigEntry, subentry: ConfigSubentry, entity_id: str
 ) -> None:
-    """Give to the device the name that the user chose for its main entity.
+    """Give to the device the name and the area that the user set on its main entity.
 
-    Home Assistant shows the name of the device, then that of the entity. The
-    main entity has no name of its own: it would be shown after the default one.
+    Home Assistant shows the name of the device, then that of the entity. The main
+    entity has no name of its own: it stands for the device, and is where it is.
     """
-    if (item := er.async_get(hass).async_get(entity_id)) and item.name:
-        devices = dr.async_get(hass)
-        device = devices.async_get_or_create(
-            config_entry_id=entry.entry_id,
-            config_subentry_id=subentry.subentry_id,
-            identifiers={(DOMAIN, subentry.subentry_id)},
-            name=subentry.title,
-        )
+    item = er.async_get(hass).async_get(entity_id)
+    if item is None or not (item.name or item.area_id):
+        return
+    devices = dr.async_get(hass)
+    device = devices.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        config_subentry_id=subentry.subentry_id,
+        identifiers={(DOMAIN, subentry.subentry_id)},
+        name=subentry.title,
+    )
+    if item.name:
         devices.async_update_device(device.id, name_by_user=item.name)
+    if item.area_id and not device.area_id:
+        devices.async_update_device(device.id, area_id=item.area_id)

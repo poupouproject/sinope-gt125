@@ -139,7 +139,7 @@
       "abort": {
         "entry_not_loaded": "Le GT125 n'est pas connecté.",
         "imported": "Appareils ajoutés : {added}. Déjà présents et complétés : {completed}.",
-        "imported_partly": "Appareils ajoutés : {added}. Déjà présents et complétés : {completed}.\n\nCes appareils n'ont pas répondu dans Neviweb : {silent}. Refais l'import plus tard, avant de retirer `neviweb:` de `configuration.yaml`."
+        "imported_partly": "Appareils ajoutés : {added}. Déjà présents et complétés : {completed}.\n\nCes appareils n'ont pas répondu, ou pas au complet, dans Neviweb : {silent}. Refais l'import plus tard, avant de retirer `neviweb:` de `configuration.yaml`."
       }
     }
   },

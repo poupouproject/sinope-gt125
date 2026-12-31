@@ -20,6 +20,9 @@ _LOGGER = logging.getLogger(__name__)
 URL = "https://neviweb.com/api"
 TIMEOUT = ClientTimeout(total=30)
 
+# The device answered: asking again is of no use.
+NOT_SUPPORTED = ("DVCATTRNSPTD", "DVCACTNSPTD")
+
 THERMOSTATS = (10, 20)
 LOW_VOLTAGE_THERMOSTAT = 21
 DEVICE_TYPES = {
@@ -34,6 +37,15 @@ DEVICE_TYPES = {
 
 class NeviwebError(Exception):
     """Neviweb can't be reached or gave an unexpected answer."""
+
+
+class NeviwebNoAnswer(NeviwebError):
+    """A single request failed; the others may still work."""
+
+    def __init__(self, message: str, code: str | None = None) -> None:
+        """Keep the code given by Neviweb."""
+        super().__init__(message)
+        self.code = code
 
 
 class NeviwebAuthError(NeviwebError):
@@ -118,11 +130,8 @@ class NeviwebClient:
     ) -> NeviwebDevice | None:
         neviweb_id = str(item["id"])
         title = str(item.get("name") or "").strip() or device_id
-        for _ in range(2):  # A device can be busy.
-            answer = await self._attributes(neviweb_id, "signature")
-            if isinstance(signature := answer.get("signature"), dict):
-                break
-        else:
+        answer = await self._attributes(neviweb_id, "signature")
+        if not answer or not isinstance(signature := answer.get("signature"), dict):
             self.silent.append(title)
             return None
         code = signature.get("type")
@@ -132,7 +141,11 @@ class NeviwebClient:
         name = "wattage" if code in THERMOSTATS else "wattageOverride"
         load = None
         if DEVICE_TYPES[code] != TYPE_LOAD_CONTROLLER:  # It measures its own.
-            load = _load((await self._attributes(neviweb_id, name)).get(name))
+            answer = await self._attributes(neviweb_id, name)
+            if answer is None:  # Added anyway: the next import completes it.
+                self.silent.append(title)
+            else:
+                load = _load(answer.get(name))
         return NeviwebDevice(
             neviweb_id=neviweb_id,
             device_id=device_id,
@@ -141,12 +154,20 @@ class NeviwebClient:
             load=load,
         )
 
-    async def _attributes(self, neviweb_id: str, name: str) -> dict[str, Any]:
-        """Return an attribute, or nothing if this device does not give it."""
-        answer = await self._request(
-            "GET", f"/device/{neviweb_id}/attribute", {"attributes": name}, strict=False
-        )
-        return answer if isinstance(answer, dict) else {}
+    async def _attributes(self, neviweb_id: str, name: str) -> dict[str, Any] | None:
+        """Return an attribute, {} if the device lacks it, None without an answer."""
+        for _ in range(2):  # A device can be busy.
+            try:
+                answer = await self._request(
+                    "GET", f"/device/{neviweb_id}/attribute", {"attributes": name}
+                )
+            except NeviwebNoAnswer as err:
+                _LOGGER.debug("No answer: %s", err)
+                if err.code in NOT_SUPPORTED:
+                    return {}
+            else:
+                return answer if isinstance(answer, dict) else {}
+        return None
 
     async def _request(
         self,
@@ -155,7 +176,6 @@ class NeviwebClient:
         params: dict[str, Any] | None = None,
         *,
         json: dict[str, Any] | None = None,
-        strict: bool = True,
     ) -> Any:
         try:
             async with self._session.request(
@@ -168,11 +188,11 @@ class NeviwebClient:
                 allow_redirects=False,
             ) as response:
                 if response.status != 200:
-                    raise NeviwebError(f"Status {response.status} for {path}")
+                    raise NeviwebNoAnswer(f"Status {response.status} for {path}")
                 answer = await response.json(content_type=None)
         except (ClientError, TimeoutError, ValueError) as err:
             # The message of the error itself could show the address or more.
-            raise NeviwebError(f"{type(err).__name__} for {path}") from err
+            raise NeviwebNoAnswer(f"{type(err).__name__} for {path}") from err
         if not isinstance(answer, dict) or not (error := answer.get("error")):
             return answer
         code = error.get("code") if isinstance(error, dict) else None
@@ -180,9 +200,9 @@ class NeviwebClient:
             raise NeviwebAuthError(code)
         if code == "ACCSESSEXC":
             raise NeviwebTooManySessions(code)
-        if strict or code == "USRSESSEXP":
+        if code == "USRSESSEXP":
             raise NeviwebError(f"Error {code} for {path}")
-        return {}
+        raise NeviwebNoAnswer(f"Error {code} for {path}", code)
 
 
 def _items(answer: Any) -> list[dict[str, Any]]:

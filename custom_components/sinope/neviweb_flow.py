@@ -27,6 +27,7 @@ from .const import (
     CONF_WATTAGE,
     SUBENTRY_DEVICE,
 )
+from .entity import usable_load
 from .neviweb import (
     NeviwebAuthError,
     NeviwebClient,
@@ -181,13 +182,16 @@ class NeviwebImportFlow(ConfigSubentryFlow):
             if device.load:
                 data[CONF_WATTAGE] = device.load
             if subentry := known.get(device_id):
-                # What the user has already entered wins.
+                # What the user has already entered wins, if it is usable.
+                kept = dict(subentry.data)
+                if usable_load(kept.get(CONF_WATTAGE)) is None and device.load:
+                    kept.pop(CONF_WATTAGE, None)
                 completed += self.hass.config_entries.async_update_subentry(
                     entry,
                     subentry,
                     data={
                         **data,
-                        **{k: v for k, v in subentry.data.items() if v},
+                        **kept,
                         CONF_NEVIWEB_ID: device.neviweb_id,
                     },
                 )
